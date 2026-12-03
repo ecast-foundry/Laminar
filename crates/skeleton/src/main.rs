@@ -14,7 +14,7 @@ use std::fs;
 use laminar_core::canonical::{kappa, kappa_columns};
 use laminar_core::instances::jam::JamOption;
 use laminar_core::{Chain, Syntax};
-use laminar_io::{placement_of, to_cif, ReferenceCell};
+use laminar_io::{placement_of, to_cif, Mode, ReferenceCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. A MoS₂ 1H bilayer: Mo at 1a, nothing at 1b, S above and below 1c.
@@ -39,11 +39,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("[skeleton] κ agrees: {by_group}");
 
-    // 3. Reference cell (the atoms are named, no species map needed).
-    let cell = ReferenceCell::hexagonal(3.16, 12.30, 1.56, -1.56);
+    // 3. Reference cell (the atoms are named, no species map needed): d =
+    //    6.15 Å between adjacent layers (bulk 2H-MoS₂, c = 12.30 Å / 2).
+    let cell = ReferenceCell::hexagonal(3.16, 6.15, 1.56, -1.56);
 
-    // 4. CIF.
-    let cif = to_cif(&chain, &cell, placement_of(rs.spec()), "MoS2_1H bilayer")?;
+    // 4. CIF: the bilayer is an open stack, written as a slab.
+    let cif = to_cif(
+        &chain,
+        &cell,
+        placement_of(rs.spec()),
+        Mode::Slab,
+        "MoS2_1H bilayer",
+    )?;
     fs::create_dir_all("out")?;
     let path = "out/MoS2_1H.cif";
     fs::write(path, &cif)?;

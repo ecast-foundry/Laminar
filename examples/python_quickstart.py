@@ -34,7 +34,7 @@ for p in laminar.Instance("cp").polytypes(6):
     print(f"  {p['chain']} = {p['abc']}  Hägg {p['hagg']}  period {p['minimal_period']}")
 
 # 7. Export a structure
-cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+cell = laminar.ReferenceCell(a=3.16, d=6.15, z_up=1.56, z_down=-1.56,
                              species_map={"j": "Mo", "k": "S"})
 print("\nPOSCAR:")
-print(c.export(cell, "poscar"))
+print(c.export(cell, "poscar"))                 # a slab; mode="bulk" for a crystal

@@ -23,7 +23,9 @@ use laminar_core::row_system::write_row;
 use laminar_core::subgroups::{class_of, table_of_marks};
 use laminar_core::words::{minimal_period as word_period, word, word_class};
 use laminar_core::{BigUint, Elt, Instance, InstanceId, RowChain, Spec, Syntax};
-use laminar_io::{export, placement_of, Format, Lattice, ReferenceCell};
+use laminar_io::{
+    export, placement_of, Format, Lattice, Mode, ReferenceCell, Spacing, DEFAULT_VACUUM,
+};
 
 fn err<E: std::fmt::Display>(e: E) -> PyErr {
     PyValueError::new_err(e.to_string())
@@ -499,28 +501,45 @@ impl PyChain {
         self.word().and_then(|w| word_period(&w))
     }
 
-    /// The structure in a format (`cif`, `poscar`, `xyz`).
-    #[pyo3(signature = (cell, format="cif"))]
-    fn export(&self, cell: PyRef<'_, PyReferenceCell>, format: &str) -> PyResult<String> {
+    /// The structure in a format (`cif`, `poscar`, `xyz`), as a `slab` (the
+    /// open stack, with vacuum: the default) or as `bulk` (the periodic
+    /// crystal whose period is the chain: for a polytype).
+    #[pyo3(signature = (cell, format="cif", mode="slab"))]
+    fn export(
+        &self,
+        cell: PyRef<'_, PyReferenceCell>,
+        format: &str,
+        mode: &str,
+    ) -> PyResult<String> {
         let f = Format::parse(format)
             .ok_or_else(|| err(format!("unknown format: {format} (cif, poscar, xyz)")))?;
+        let m =
+            Mode::parse(mode).ok_or_else(|| err(format!("unknown mode: {mode} (slab, bulk)")))?;
         let title = format!("{} {}", self.inst.id.name(), self.text(Syntax::Rows)?);
         export(
             &self.inst.rows.decode(&self.c),
             &cell.inner,
             placement_of(self.inst.rows.spec()),
+            m,
             f,
             &title,
         )
         .map_err(err)
     }
     /// The structure as CIF.
-    fn to_cif(&self, cell: PyRef<'_, PyReferenceCell>) -> PyResult<String> {
-        self.export(cell, "cif")
+    #[pyo3(signature = (cell, mode="slab"))]
+    fn to_cif(&self, cell: PyRef<'_, PyReferenceCell>, mode: &str) -> PyResult<String> {
+        self.export(cell, "cif", mode)
     }
     /// The structure as `ase.Atoms` (needs `ase`).
-    fn to_ase(&self, py: Python<'_>, cell: PyRef<'_, PyReferenceCell>) -> PyResult<PyObject> {
-        let xyz = self.export(cell, "xyz")?;
+    #[pyo3(signature = (cell, mode="slab"))]
+    fn to_ase(
+        &self,
+        py: Python<'_>,
+        cell: PyRef<'_, PyReferenceCell>,
+        mode: &str,
+    ) -> PyResult<PyObject> {
+        let xyz = self.export(cell, "xyz", mode)?;
         let string_io = py.import_bound("io")?.getattr("StringIO")?.call1((xyz,))?;
         let kwargs = PyDict::new_bound(py);
         kwargs.set_item("format", "extxyz")?;
@@ -566,19 +585,41 @@ pub struct PyReferenceCell {
 
 #[pymethods]
 impl PyReferenceCell {
-    /// `ReferenceCell(a, c, z_up, z_down, species_map=None,
+    /// `ReferenceCell(a, *, d=None, c=None, layers=None, z_up=0.0,
+    /// z_down=0.0, heights=None, vacuum=15.0, species_map=None,
     /// lattice="hexagonal", b=None)`.
+    ///
+    /// `d` is the distance between the planes of adjacent layers (Å); or
+    /// give `c` and `layers` of a known polytype (`d = c / layers`). An atom
+    /// in `heights` goes at `±h`; the others at `z_up`, `z_down = −z_up`.
     #[new]
-    #[pyo3(signature = (a, c, z_up, z_down, species_map=None, lattice="hexagonal", b=None))]
+    #[pyo3(signature = (
+        a, *, d=None, c=None, layers=None, z_up=0.0, z_down=0.0, heights=None,
+        vacuum=DEFAULT_VACUUM, species_map=None, lattice="hexagonal", b=None
+    ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         a: f64,
-        c: f64,
+        d: Option<f64>,
+        c: Option<f64>,
+        layers: Option<usize>,
         z_up: f64,
         z_down: f64,
+        heights: Option<std::collections::HashMap<String, f64>>,
+        vacuum: f64,
         species_map: Option<std::collections::HashMap<String, String>>,
         lattice: &str,
         b: Option<f64>,
     ) -> PyResult<Self> {
+        let d = match (d, c, layers) {
+            (Some(d), None, None) => d,
+            (None, Some(c), Some(k)) if k > 0 => c / k as f64,
+            _ => {
+                return Err(err(
+                    "give d (Å between adjacent layers), or c and layers of a period",
+                ))
+            }
+        };
         let lattice = match (lattice, b) {
             ("hexagonal", None) => Lattice::Hexagonal,
             ("square", None) => Lattice::Square,
@@ -592,9 +633,11 @@ impl PyReferenceCell {
         Ok(Self {
             inner: ReferenceCell {
                 a,
-                c,
+                spacing: Spacing::Uniform(d),
                 z_up,
                 z_down,
+                heights: heights.unwrap_or_default(),
+                vacuum,
                 species_map: species_map.unwrap_or_default(),
                 lattice,
             },
@@ -616,9 +659,21 @@ impl PyReferenceCell {
     fn b(&self) -> f64 {
         self.inner.b()
     }
+    /// The distance between the planes of adjacent layers (Å).
     #[getter]
-    fn c(&self) -> f64 {
-        self.inner.c
+    fn d(&self) -> f64 {
+        let Spacing::Uniform(d) = self.inner.spacing else {
+            unreachable!("only uniform spacing")
+        };
+        d
+    }
+    #[getter]
+    fn vacuum(&self) -> f64 {
+        self.inner.vacuum
+    }
+    #[getter]
+    fn heights(&self) -> std::collections::HashMap<String, f64> {
+        self.inner.heights.clone()
     }
     #[getter]
     fn z_up(&self) -> f64 {
@@ -639,9 +694,9 @@ impl PyReferenceCell {
 
     fn __repr__(&self) -> String {
         format!(
-            "ReferenceCell(a={}, c={}, z_up={}, z_down={}, lattice={:?})",
+            "ReferenceCell(a={}, d={}, z_up={}, z_down={}, lattice={:?})",
             self.inner.a,
-            self.inner.c,
+            self.d(),
             self.inner.z_up,
             self.inner.z_down,
             self.inner.lattice.name()

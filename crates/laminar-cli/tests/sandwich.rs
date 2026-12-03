@@ -105,7 +105,7 @@ fn cif_export_end_to_end() {
     use std::io::Write;
     let mut cell = tempfile::NamedTempFile::new().unwrap();
     writeln!(cell, "a = 3.16").unwrap();
-    writeln!(cell, "c = 12.30").unwrap();
+    writeln!(cell, "d = 6.15").unwrap();
     writeln!(cell, "z_up = 1.56").unwrap();
     writeln!(cell, "z_down = -1.56").unwrap();
     writeln!(cell, "[species_map]").unwrap();
@@ -325,7 +325,7 @@ fn details_and_atoms() {
 fn poscar_export() {
     use std::io::Write;
     let mut cell = tempfile::NamedTempFile::new().unwrap();
-    writeln!(cell, "a = 3.16\nc = 12.30\nz_up = 1.56\nz_down = -1.56").unwrap();
+    writeln!(cell, "a = 3.16\nd = 6.15\nz_up = 1.56\nz_down = -1.56").unwrap();
     let out_dir = tempfile::tempdir().unwrap();
     Command::cargo_bin("laminar")
         .unwrap()

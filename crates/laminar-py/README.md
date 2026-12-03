@@ -58,9 +58,10 @@ cp.polytypes(6)           # [{'chain', 'minimal_period', 'hagg', 'abc'}, ...]
 cp.count_polytypes(12, polar=True)
 
 # Export
-cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+cell = laminar.ReferenceCell(a=3.16, d=6.15, z_up=1.56, z_down=-1.56,
                              species_map={"j": "Mo", "k": "S"})
-c.to_cif(cell)
+c.to_cif(cell)                    # a slab: the open stack, with vacuum
+c.to_cif(cell, mode="bulk")       # the periodic crystal of period n (a polytype)
 c.export(cell, "poscar")
 c.export(cell, "xyz")
 atoms = c.to_ase(cell)    # needs ase
@@ -105,15 +106,22 @@ names of the placeholder atoms `j, k, l` of the base row.
 | `.canonical()`, `.is_canonical`, `.to_canonical`, `.equivalent(other)` | κ |
 | `.stabilizer()`, `.orbit_size`, `.achiral`, `.orbit()` | symmetry |
 | `.word`, `.word_class`, `.word_period` | JAM words |
-| `.export(cell, format)`, `.to_cif(cell)`, `.to_ase(cell)` | structures |
+| `.export(cell, format, mode="slab")`, `.to_cif(cell, mode)`, `.to_ase(cell, mode)` | structures (`slab` or `bulk`) |
 
-### `ReferenceCell(a, c, z_up, z_down, species_map=None, lattice="hexagonal", b=None)`
+### `ReferenceCell(a, *, d=None, c=None, layers=None, z_up=0.0, z_down=0.0, heights=None, vacuum=15.0, species_map=None, lattice="hexagonal", b=None)`
 
-`lattice`: `hexagonal` (3 sites), `square` or `rectangular` with `b` (4
-sites). `ReferenceCell.from_toml(path)` reads the same fields
-(`examples/MoS2_1H.toml`, `examples/FeSe_PbO.toml`). Atom names that look
-like elements (`Mo`, `S`) need no species map. In planar options, `+a`
-atoms sit in the plane.
+`d` is the distance between the planes of adjacent layers (Å), a constant
+of the material; or give `c` and `layers` of a known polytype
+(`d = c / layers`). The length `c` of an exported cell is computed: the
+extent of the atoms plus `vacuum` for a slab, `n·d` for bulk. Heights are
+mirror images (`z_down = −z_up`, V7), because turning the stack over is a
+symmetry; an atom with its own height `h` goes in `heights` and sits at
+`±h` (S and Se of a Janus layer). `lattice`: `hexagonal` (3 sites),
+`square` or `rectangular` with `b` (4 sites).
+`ReferenceCell.from_toml(path)` reads the same fields
+(`examples/MoS2_1H.toml`, `examples/FeSe_PbO.toml`,
+`examples/MoSSe_Janus1H.toml`). Atom names that look like elements (`Mo`,
+`S`) need no species map. In planar options, `+a` atoms sit in the plane.
 
 ## Tests and validation
 

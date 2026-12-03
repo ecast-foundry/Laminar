@@ -85,9 +85,14 @@ laminar group -o BBU
 laminar polytypes -k 1..8                       # close packing
 laminar hetero --kind OneH --kind Janus1H -n 1..4
 
-# Every material of n layers as a structure file
+# Every material of n layers as a structure file (slabs: open stacks with vacuum)
 laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+
+# Every polytype of period k as a structure file (bulk: periodic crystals)
+laminar polytypes -o cp --atoms Si -k 6 -e cif --output out/ --reference-cell cp.toml
 ```
+
+Structures follow the object that is counted. An open stack (`chain`, `orbit`, `sandwich`) is written as a **slab**: its `n` layers with `vacuum` above and below. A polytype (`polytypes`) is written as **bulk**: one period per cell, layer `k − 1` followed by layer `0`. `--bulk` and `--slab` override this, with a warning. The reference cell gives `d`, the distance between adjacent layers (a constant of the material; or `c` and `layers` of a known polytype), and the heights of the atoms. Those heights must be mirror images, because turning the stack over is a symmetry. An atom with its own height goes in `[heights]` (S and Se of Janus MoSSe, `examples/MoSSe_Janus1H.toml`).
 
 `laminar modules` lists the options, syntaxes and formats. A config file (`./.laminar.conf` or `~/.config/laminar/laminar.conf`, see `examples/laminar.conf`) can set `option`, `layers`, `syntax`, `atoms`, `output`, `export_format` and `reference_cell`.
 
@@ -127,10 +132,11 @@ print(c.canonical().rows, c.to_canonical, c.achiral)
 for chain, elements in c.orbit():
     print(chain.columns, elements)
 
-cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+cell = laminar.ReferenceCell(a=3.16, d=6.15, z_up=1.56, z_down=-1.56,
                              species_map={"j": "Mo", "k": "S"})
 print(c.export(cell, "poscar"))
-atoms = c.to_ase(cell)                                  # needs ase
+atoms = c.to_ase(cell)                                  # a slab; needs ase
+bulk = c.export(cell, "cif", mode="bulk")                # the periodic crystal
 ```
 
 See [`crates/laminar-py/README.md`](crates/laminar-py/README.md) and `examples/python_quickstart.py`.

@@ -6,7 +6,7 @@ import pytest
 
 def mos2_cell():
     return laminar.ReferenceCell(
-        a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+        a=3.16, d=6.15, z_up=1.56, z_down=-1.56,
         species_map={"j": "Mo", "k": "S"},
     )
 
@@ -188,11 +188,18 @@ def test_reference_cell_constructor():
     assert cell.a == 3.16 and cell.b == 3.16
     assert cell.lattice == "hexagonal"
     assert cell.species_map["j"] == "Mo"
+    assert cell.d == 6.15 and cell.vacuum == 15.0
+    # c of a known polytype: 2H-MoS2 has two layers per period.
+    assert laminar.ReferenceCell(a=3.16, c=12.30, layers=2, z_up=1.56, z_down=-1.56).d == 6.15
+    with pytest.raises(ValueError):
+        laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56)
+    with pytest.raises(TypeError):
+        laminar.ReferenceCell(3.16, 12.30, 1.56, -1.56)  # the old positional form
 
 
 def test_reference_cell_from_toml(tmp_path):
     p = tmp_path / "cell.toml"
-    p.write_text('a = 3.77\nc = 5.52\nz_up = 1.47\nz_down = -1.47\nlattice = "square"\n')
+    p.write_text('a = 3.77\nd = 5.52\nz_up = 1.47\nz_down = -1.47\nlattice = "square"\n')
     cell = laminar.ReferenceCell.from_toml(str(p))
     assert cell.lattice == "square"
 
@@ -207,7 +214,7 @@ def test_chain_to_cif():
 
 def test_chain_export_formats_with_named_atoms():
     c = laminar.chain("*Mo+0(+S-S)/+0*Mo(+S-S)", option="OneH", atoms=["Mo", "S"])
-    cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56)
+    cell = laminar.ReferenceCell(a=3.16, d=6.15, z_up=1.56, z_down=-1.56)
     poscar = c.export(cell, "poscar")
     assert poscar.splitlines()[5].split() == ["Mo", "S"]
     xyz = c.export(cell, "xyz")
@@ -216,7 +223,7 @@ def test_chain_export_formats_with_named_atoms():
 
 def test_fese_on_square_lattice():
     c = laminar.chain("*Fe+Se*Fe-Se", option="pbo:fese")
-    cell = laminar.ReferenceCell(a=3.77, c=5.52, z_up=1.47, z_down=-1.47, lattice="square")
+    cell = laminar.ReferenceCell(a=3.77, d=5.52, z_up=1.47, z_down=-1.47, lattice="square")
     cif = c.to_cif(cell)
     assert "_cell_angle_gamma  90.0000" in cif
 
@@ -226,3 +233,30 @@ def test_to_ase():
     c = laminar.chain("*j+0(+k-k)/+0*j(+k-k)", option="OneH")
     atoms = c.to_ase(mos2_cell())
     assert atoms.get_chemical_formula() == "Mo2S4"
+    assert list(atoms.pbc) == [True, True, False]
+    bulk = c.to_ase(mos2_cell(), mode="bulk")
+    assert list(bulk.pbc) == [True, True, True]
+    assert abs(bulk.cell.lengths()[2] - 12.30) < 1e-9
+
+
+def test_slab_and_bulk():
+    c = laminar.chain("*j+0(+k-k)/+0*j(+k-k)", option="OneH")
+    slab = c.to_cif(mos2_cell())
+    assert "# slab of 2 layers" in slab
+    assert "_cell_length_c     24.2700" in slab
+    bulk = c.export(mos2_cell(), "cif", mode="bulk")
+    assert "_cell_length_c     12.3000" in bulk
+    with pytest.raises(ValueError):
+        c.export(mos2_cell(), "cif", mode="periodic")
+
+
+def test_janus_heights():
+    c = laminar.chain("+0*j(+k-l)", option="Janus1H")
+    asym = laminar.ReferenceCell(a=3.2, d=6.4, z_up=1.56, z_down=-1.67,
+                                 species_map={"j": "Mo", "k": "S", "l": "Se"})
+    with pytest.raises(ValueError, match="V7"):
+        c.to_cif(asym)
+    cell = laminar.ReferenceCell(a=3.2, d=6.4, heights={"k": 1.56, "l": 1.67},
+                                 species_map={"j": "Mo", "k": "S", "l": "Se"})
+    assert cell.heights == {"k": 1.56, "l": 1.67}
+    assert "Se" in c.to_cif(cell)

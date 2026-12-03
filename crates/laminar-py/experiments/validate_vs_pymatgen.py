@@ -12,14 +12,14 @@ from pymatgen.analysis.structure_matcher import StructureMatcher
 
 CELLS = {
     # Planar options: +j sits in the plane, z_up is not used.
-    "PL":      dict(a=2.46, c=6.70,  z_up=0.0,  z_down=0.0,   species_map={"j": "C"}),
-    "BPL":     dict(a=3.00, c=8.00,  z_up=0.0,  z_down=0.0,   species_map={"j": "B", "k": "N"}),
-    "BU":      dict(a=3.30, c=10.50, z_up=0.50, z_down=-0.50, species_map={"j": "P"}),
-    "BBU":     dict(a=3.50, c=12.00, z_up=0.50, z_down=-0.50, species_map={"j": "B", "k": "N"}),
-    "OneH":    dict(a=3.16, c=12.30, z_up=1.56, z_down=-1.56, species_map={"j": "Mo", "k": "S"}),
-    "OneT":    dict(a=3.16, c=12.30, z_up=1.56, z_down=-1.56, species_map={"j": "Mo", "k": "S"}),
-    "Janus1H": dict(a=3.20, c=12.50, z_up=1.60, z_down=-1.60, species_map={"j": "Mo", "k": "S", "l": "Se"}),
-    "Janus1T": dict(a=3.20, c=12.50, z_up=1.60, z_down=-1.60, species_map={"j": "Mo", "k": "S", "l": "Se"}),
+    "PL":      dict(a=2.46, c=6.70, layers=2,  z_up=0.0,  z_down=0.0,   species_map={"j": "C"}),
+    "BPL":     dict(a=3.00, c=8.00, layers=2,  z_up=0.0,  z_down=0.0,   species_map={"j": "B", "k": "N"}),
+    "BU":      dict(a=3.30, c=10.50, layers=2, z_up=0.50, z_down=-0.50, species_map={"j": "P"}),
+    "BBU":     dict(a=3.50, c=12.00, layers=2, z_up=0.50, z_down=-0.50, species_map={"j": "B", "k": "N"}),
+    "OneH":    dict(a=3.16, c=12.30, layers=2, z_up=1.56, z_down=-1.56, species_map={"j": "Mo", "k": "S"}),
+    "OneT":    dict(a=3.16, c=12.30, layers=2, z_up=1.56, z_down=-1.56, species_map={"j": "Mo", "k": "S"}),
+    "Janus1H": dict(a=3.20, c=12.50, layers=2, z_up=1.60, z_down=-1.60, species_map={"j": "Mo", "k": "S", "l": "Se"}),
+    "Janus1T": dict(a=3.20, c=12.50, layers=2, z_up=1.60, z_down=-1.60, species_map={"j": "Mo", "k": "S", "l": "Se"}),
 }
 
 
