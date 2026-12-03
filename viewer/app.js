@@ -22,6 +22,9 @@ import {
 } from './motion.js';
 import { element, LAYER_COLORS } from './elements.js';
 import { getLang, setLang, t } from './i18n.js';
+import {
+  identityOf, orderOf, placement, powers, runOf, startTrail, step, toMember, undoStep,
+} from './trail.js';
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -97,6 +100,9 @@ const S = {
   toFrac: null,
   current: 0, // index of the member shown
   h: 0, // an element taking the given chain to the member shown
+  e: 0, // the identity
+  trail: null, // the elements applied since the start c₀, and their product (trail.js)
+  info: null, // the element described under the group (the last one applied)
   memberOf: [], // element index → member index (of g · given)
   letters: [], // position of a layer → its letter (index), carried by flips
   hidden: new Set(), // letters hidden
@@ -561,9 +567,12 @@ function nameOf(g) {
 const mul = (g, h) => S.doc.group.mul[g][h];
 const stabilizes = (g) => S.memberOf[mul(g, S.h)] === S.current;
 
-function apply(g) {
+function apply(g, opts = {}) {
   if (S.busy || !S.doc) return;
   const el = S.doc.group.elements[g];
+  const accAfter = opts.undo
+    ? (S.trail.steps.length > 1 ? S.trail.steps[S.trail.steps.length - 2].acc : S.e)
+    : mul(g, S.trail.acc);
   const pl = planOf(g);
   const newH = mul(g, S.h);
   const target = S.memberOf[newH];
@@ -580,7 +589,8 @@ function apply(g) {
       `<span class="sub">${t('shownAs', { how: describePlan(pl, getLang()) })}</span><br>` +
       (target === from
         ? t('sameMember', { a: from, g: el.label })
-        : t('toMember', { a: from, b: target })),
+        : t('toMember', { a: from, b: target })) +
+      ' ' + (opts.undo ? t('undone', { g: el.label }) : '') + accSentence(accAfter, target),
   );
   showHelper(pl);
   S.busy = true;
@@ -609,6 +619,10 @@ function apply(g) {
     if (el.flips) S.letters = S.letters.slice().reverse();
     S.current = target;
     S.h = newH;
+    if (opts.undo) undoStep(S.trail, S.doc.group.mul);
+    else step(S.trail, S.doc.group.mul, g, from, target);
+    console.assert(placement(S.trail, S.doc.group.mul) === S.h, 'the trail lost the chain shown');
+    S.info = g;
     const image = S.doc.members[target].atoms;
     // A mirror: each layer, rigid, slides (and perhaps turns about z) in its
     // plane onto its place in the image; heights do not change.
@@ -672,6 +686,29 @@ function apply(g) {
   else reflectThenSettle();
 }
 
+// Undo: apply the inverse of the last element, and forget that step.
+function undo() {
+  const s = S.trail.steps;
+  if (s.length) apply(inv(s[s.length - 1].g), { undo: true });
+}
+
+// Back to the start: one motion, by the inverse of the product.
+function back() {
+  if (S.trail.acc !== S.e) apply(inv(S.trail.acc));
+}
+
+// The chain shown becomes the start c₀: the product is e again, and the
+// layers take their letters A, B, … from the bottom.
+function restart() {
+  if (S.busy || !S.doc) return;
+  S.trail = startTrail(S.doc.group.mul, S.h, S.current);
+  S.letters = Array.from({ length: S.doc.material.n }, (_, i) => i);
+  S.info = null;
+  redraw();
+  panels();
+  status(() => t('restarted', { k: S.current }));
+}
+
 function goTo(k) {
   if (k === S.current) return;
   const e = S.doc.members[k].elements[0];
@@ -703,6 +740,87 @@ function assemble() {
     });
   };
   next(0);
+}
+
+// ---------------------------------------------------------------- the trail, in words
+
+const inv = (g) => S.doc.group.elements[g].inverse;
+const lab = (g) => S.doc.group.elements[g].label;
+const code = (g) => `<b class="mono">${lab(g)}</b>`;
+// g^k, with parentheses when the label is not one symbol: (0 1 2)v → ((0 1 2)v)².
+const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const sup = (k) => String(k).split('').map((d) => SUP[d]).join('');
+function pow(g, k) {
+  const l = lab(g);
+  const one = /^[A-Za-z_]+$|^\([^()]*\)$/.test(l);
+  return `<b class="mono">${one ? l : `(${l})`}${sup(k)}</b>`;
+}
+
+// Where the product h of the trail leaves the start c₀ (`member` is h·c₀).
+function accSentence(acc, member, withH = true) {
+  if (acc === S.e) return t('accIsE');
+  const where = member === S.trail.start
+    ? t('accFixes') + (S.doc.group.elements[acc].flips ? ' ' + t('accFlips') : '')
+    : t('accMoves', { k: member });
+  return (withH ? t('accShort', { h: code(acc) }) + ' ' : '') + where;
+}
+
+// One element, seen from the chain shown: its order, and the chains its
+// powers reach before it comes back.
+function infoOf(g) {
+  const el = S.doc.group.elements[g];
+  const p = powers(S.doc.group.mul, S.memberOf, g, S.h);
+  const head = `${code(g)} <span class="mono sub">${el.op.symbol}</span> · ${t('klass', { c: el.class })} · ` +
+    t('orderOf', { m: p.order }) + (el.flips ? ` · <span style="color:var(--flip)">↕</span> ${t('flipsShort')}` : '');
+  if (p.order === 1) return `${head}<br>${t('isIdentity')}`;
+  const seq = [...p.members, p.members[0]]
+    .map((k, j) => (j === 0 ? `<b>${k}</b>` : `${k}`))
+    .join(' → ');
+  let tail;
+  if (p.period === p.order) {
+    tail = t('cycleFull', { m: p.order, gm: pow(g, p.order) });
+  } else {
+    const gp = mulPow(g, p.period);
+    tail = t('cyclePart', { p: p.period, gp: pow(g, p.period), x: code(gp), m: p.order, gm: pow(g, p.order) }) +
+      (S.doc.group.elements[gp].flips ? ' ' + t('accFlips') : '');
+  }
+  return `${head}<br><span class="sub">${nameOf(g)}</span><br>${t('powersFrom', { k: S.current })} ` +
+    `<span class="mono">${seq}</span><br>${tail}`;
+}
+
+function mulPow(g, k) {
+  let x = S.e;
+  for (let j = 0; j < k; j++) x = mul(g, x);
+  return x;
+}
+
+function trailPanel() {
+  const tr = S.trail;
+  const m = S.doc.members[tr.start];
+  $('trail-sub').innerHTML = t('trailStart', { k: tr.start, chain: `<span class="mono">${m.chain}</span>` });
+  const acc = tr.acc;
+  let html = tr.steps.length === 0
+    ? t('trailEmpty')
+    : (acc === S.e
+      ? t('accNowE')
+      : t('accNow', { h: code(acc), c: S.doc.group.elements[acc].class, m: orderOf(S.doc.group.mul, acc) }) +
+        ' ' + accSentence(acc, S.current, false));
+  const r = runOf(tr);
+  if (r > 1) html += '<br>' + t('runOf', { g: code(tr.steps[tr.steps.length - 1].g), r, gr: pow(tr.steps[tr.steps.length - 1].g, r) });
+  $('acc').innerHTML = html;
+  const ol = $('steps');
+  ol.innerHTML = tr.steps.map((s, i) => {
+    const tag = s.to === tr.start
+      ? `<span class="badge ${s.acc === S.e ? 'e' : ''}">${s.acc === S.e ? 'h = e' : 'c₀'}</span>`
+      : '';
+    const same = s.from === s.to ? ` <span class="sub">(${t('fixed')})</span>` : '';
+    return `<li><span class="i">${i + 1}.</span><span class="mono">${lab(s.g)}</span><span class="sub">${s.from} → ${s.to}${same}</span>` +
+      `<span>h = <span class="mono">${lab(s.acc)}</span> ${tag}</span></li>`;
+  }).join('');
+  ol.scrollTop = ol.scrollHeight;
+  $('undo').disabled = tr.steps.length === 0;
+  $('back').disabled = acc === S.e;
+  $('restart').disabled = tr.steps.length === 0 && acc === S.e;
 }
 
 // ---------------------------------------------------------------- panels
@@ -767,6 +885,7 @@ function panels() {
     if (!byClass.has(el.class)) byClass.set(el.class, []);
     byClass.get(el.class).push(g);
   });
+  const acc = S.trail.acc;
   const box = $('elements');
   box.innerHTML = '';
   for (const [cls, gs] of byClass) {
@@ -777,28 +896,47 @@ function panels() {
     for (const g of gs) {
       const el = doc.group.elements[g];
       const b = document.createElement('button');
-      b.className = 'el' + (stabilizes(g) ? ' fix' : '') + (el.flips ? ' flip' : '');
-      b.innerHTML = `<span class="lab mono">${el.label}</span><span class="sym mono">${el.op.symbol}</span>`;
+      const isAcc = acc !== S.e && g === acc, isBack = acc !== S.e && g === inv(acc);
+      b.className = 'el' + (stabilizes(g) ? ' fix' : '') + (el.flips ? ' flip' : '') +
+        (isAcc ? ' acc' : '') + (g === S.info ? ' last' : '');
+      b.innerHTML = `<span class="lab mono">${el.label}</span><span class="sym mono">${el.op.symbol}</span>` +
+        (isAcc ? `<span class="mark" title="${t('markAcc')}">h</span>` : '') +
+        (isBack ? `<span class="mark" title="${t('markBack')}">⟲</span>` : '');
       b.title = `${nameOf(g)}. ${t('shownAs', { how: describePlan(planOf(g), getLang()) })}`;
       b.onclick = () => apply(g);
       b.onmouseenter = () => {
         if (S.busy) return;
         showHelper(planOf(g));
         if (S.helper.userData.plane) S.helper.userData.plane.visible = true;
+        $('el-info').innerHTML = infoOf(g);
       };
-      b.onmouseleave = () => !S.busy && hideHelper();
+      b.onmouseleave = () => {
+        if (S.busy) return;
+        hideHelper();
+        $('el-info').innerHTML = S.info === null ? t('infoHint') : infoOf(S.info);
+      };
       box.appendChild(b);
     }
   }
+  $('el-info').innerHTML = S.info === null ? t('infoHint') : infoOf(S.info);
+
+  trailPanel();
 
   // Orbit.
   $('orbit-sub').textContent = t('orbitSub', { n: doc.material.orbit_size });
   const list = $('members');
   list.innerHTML = '';
+  const visited = new Set(S.trail.steps.map((s) => s.to));
   doc.members.forEach((mm, k) => {
     const b = document.createElement('button');
-    b.className = 'member' + (k === S.current ? ' current' : '');
-    const badges = [k === 0 ? 'κ' : '', k === doc.material.given ? t('given') : '']
+    b.className = 'member' + (k === S.current ? ' current' : '') + (visited.has(k) ? ' visited' : '');
+    const xs = toMember(S.trail, doc.group.mul, doc.group.elements.map((x) => x.inverse), mm.elements);
+    b.title = t('fromStart', { k: S.trail.start, gs: xs.map(lab).join(', ') });
+    const badges = [
+      k === 0 ? 'κ' : '',
+      k === doc.material.given ? t('given') : '',
+      k === S.trail.start ? 'c₀' : '',
+    ]
       .filter(Boolean)
       .map((t) => `<span class="badge">${t}</span>`)
       .join(' ');
@@ -922,7 +1060,10 @@ function load(doc, name) {
   S.memberOf = new Array(doc.group.order);
   doc.members.forEach((m, k) => m.elements.forEach((g) => (S.memberOf[g] = k)));
   S.current = doc.material.given;
-  S.h = doc.group.mul.findIndex((row) => row.every((v, j) => v === j));
+  S.e = identityOf(doc.group.mul);
+  S.h = S.e;
+  S.trail = startTrail(doc.group.mul, S.h, S.current);
+  S.info = null;
   S.letters = Array.from({ length: doc.material.n }, (_, i) => i);
   S.mono = new Set(doc.members[0].atoms.map((x) => x.species)).size === 1;
   S.hidden = new Set();
@@ -1142,4 +1283,7 @@ setLang(new URLSearchParams(location.search).get('lang') || getLang());
 // For tests and links: ?file=examples/x.sandwich
 const param = new URLSearchParams(location.search).get('file');
 if (param) loadUrl(param);
-window.sandwich = { S, apply, goTo, assemble, load, loadCompare, camera: () => camera };
+$('undo').onclick = undo;
+$('back').onclick = back;
+$('restart').onclick = restart;
+window.sandwich = { S, apply, undo, back, restart, goTo, assemble, load, loadCompare, camera: () => camera };

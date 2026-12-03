@@ -57,6 +57,18 @@
   .el .sym { color: var(--muted); font-size: 11px; }
   .el.fix { border-color: var(--fix); box-shadow: inset 0 0 0 1px var(--fix); }
   .el.flip .lab::after { content: " ↕"; color: var(--flip); }
+  .el.acc { background: #eaf1fa; border-color: var(--accent); }
+  .el.last { outline: 1px dashed var(--muted); outline-offset: 1px; }
+  .mark { font-size: 10px; font-weight: 700; color: var(--accent); }
+  .info { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #f3f3f1; font-size: 12px; min-height: 3.2em; }
+  .acc-box { margin: 4px 0 6px; }
+  .steps { margin: 0; padding: 0; list-style: none; max-height: 170px; overflow-y: auto; font-size: 12px;
+           display: grid; grid-template-columns: auto auto auto 1fr;
+           gap: 2px 8px; align-items: baseline; }
+  .steps li { display: contents; }
+  .steps .i { color: var(--muted); text-align: right; }
+  .badge.e { background: var(--accent); color: white; }
+  .member.visited .k::before { content: "• "; color: var(--accent); }
   .members { display: flex; flex-direction: column; gap: 2px; }
   .member { text-align: left; padding: 3px 6px; display: flex; gap: 6px; align-items: baseline; }
   .member .k { color: var(--muted); width: 2.2em; flex: none; text-align: right; }
@@ -209,7 +221,19 @@
   <h2 style="margin-top:0" data-i18n="group"></h2>
   <div class="sub" id="group-sub"></div>
   <div id="elements"></div>
+  <div class="info" id="el-info"></div>
   <div class="note" data-i18n-html="groupNote"></div>
+
+  <h2 data-i18n="trail"></h2>
+  <div class="sub" id="trail-sub"></div>
+  <div class="acc-box" id="acc"></div>
+  <ol class="steps" id="steps"></ol>
+  <div class="buttons" style="margin-top:6px">
+    <button id="undo" data-i18n="undo" data-i18n-title="undoTitle"></button>
+    <button id="back" data-i18n="back" data-i18n-title="backTitle"></button>
+    <button id="restart" data-i18n="restart" data-i18n-title="restartTitle"></button>
+  </div>
+  <div class="note" data-i18n-html="trailNote"></div>
 
   <h2 data-i18n="orbit"></h2>
   <div class="sub" id="orbit-sub"></div>

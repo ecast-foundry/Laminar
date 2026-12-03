@@ -37,6 +37,20 @@ What it does:
   - a mirror plane, in violet;
   - an inversion center, as a point;
   - a screw or glide translation, as an arrow.
+- **The trail.** What was applied, from which chain, and the product. The
+  action is on the left: after `g₁, …, gₘ` from the start `c₀`, the chain
+  shown is `h · c₀` with `h = gₘ ⋯ g₁`. Each step lists its element, the
+  members it went from and to, and `h` after it. Being back at the *chain*
+  `c₀` only needs `h` in `Stab(c₀)`; `h = e` means more, every layer in its
+  place (see the letters). On the buttons, `h` marks the product and `⟲` its
+  inverse. *Deshacer* applies the inverse of the last element, *Volver a c₀*
+  applies `h⁻¹`, and *Empezar aquí* makes the chain shown the new `c₀`.
+  The pure part is `trail.js`, tested in `test/trail.test.mjs`.
+- **One element, from the chain shown.** Hovering shows its order and the
+  chains its powers go through, e.g. `0 → 4 → 3 → 0 → …`. The chain comes
+  back after `p` steps, where `gᵖ` fixes it; `h` comes back only after the
+  order. The gold borders are the stabilizer of the chain *shown*, so they
+  move with it: `Stab(h · c₀) = h · Stab(c₀) · h⁻¹`.
 - **The orbit.** A click goes to that chain by an element of the group
   (`g = e_k · h⁻¹`, with `h` the element that took the given chain to the
   one shown).
