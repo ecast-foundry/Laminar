@@ -1,34 +1,145 @@
-//! ReferenceCell + SiteOccupancy: the bridge between JAM tokens and
-//! atomic coordinates.
+//! The reference cell: from tokens to atomic coordinates.
 //!
-//! Validation rules (spec §4.3):
-//! - V1: chain has `Down` → z_down != 0.
-//! - V2: chain has `Buckled` → z_up != z_down AND z_down < 0 < z_up.
-//! - V2a: `Buckled` with up == down (symmetric pair) → |z_up| == |z_down|.
-//! - V3: chain has `Fixed` → no z requirement (atom at z = 0).
-//! - V4: chain has only `Up` (no Down/Buckled) → z_up != 0.
-//! - V5: chain has no atoms → warning.
+//! A chain says which token sits at each site of each layer; the reference
+//! cell says where the sites are, how far apart the layers are, at which
+//! height the atoms above and below the plane sit, and which species each
+//! atom name stands for. **It is the user's choice, never inferred.**
+//!
+//! Tokens (Strata's alphabet) and heights, for a layer at height `z₀`:
+//!
+//! | token | atoms |
+//! |---|---|
+//! | `+0` | none |
+//! | `*a` | `a` at `z₀` (in the plane) |
+//! | `+a` | `a` at `z₀ + z_up`; at `z₀` when the spec is planar |
+//! | `-a` | `a` at `z₀ + z_down` |
+//! | `(+a-b)` | `a` at `z₀ + z_up` and `b` at `z₀ + z_down` |
+//!
+//! In a planar option (`v` keeps the tokens: PL, BPL, 1H, the planar
+//! square and rectangular options) the sign of `+a` carries no geometry:
+//! JAM writes in-plane atoms that way. The exporter places them in the
+//! plane (see [`Placement`]).
+//!
+//! Validation (checked against the chain before any export):
+//! - V1: the chain has `-a` → `z_down ≠ 0`;
+//! - V2: the chain has `(+a-b)` → `z_down < 0 < z_up`;
+//! - V2a: the chain has `(+a-a)` → `|z_up| = |z_down|` (the pair is symmetric);
+//! - V4: `+a` placed out of the plane → `z_up ≠ 0`;
+//! - V6: the lattice has as many sites as the chain has columns.
 
 use std::collections::HashMap;
 use std::fmt;
 
-use laminar_core::{JamChain, Token};
+use laminar_core::{Chain, Token};
 
-/// A reference cell for exporting JAM chains.
-///
-/// **User choice, not inferred by Laminar.** The user must provide
-/// `a`, `c`, `z_up`, `z_down`, and the species map.
+/// The 2D lattice of the cell and its sites.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lattice {
+    /// Hexagonal, `γ = 120°`: three sites, the Wyckoff positions 1a, 1b,
+    /// 1c of `P6/mmm`: `(0,0)`, `(⅓,⅔)`, `(⅔,⅓)` (JAM, close packing).
+    Hexagonal,
+    /// Square, `b = a`: four sites `(0,0)`, `(½,0)`, `(½,½)`, `(0,½)`,
+    /// numbered around the square as in Strata (`ℤ/4`). For the PbO type
+    /// (FeSe: `a ≈ 3.77 Å`), Fe sits on `(0,0)`, `(½,½)` and Se on the
+    /// other two, above and below.
+    Square,
+    /// Rectangular, `b ≠ a`: the four sites of [`Lattice::Square`].
+    Rectangular {
+        /// The second lattice parameter (Å).
+        b: f64,
+    },
+}
+
+impl Lattice {
+    /// The number of sites.
+    pub fn sites(&self) -> usize {
+        match self {
+            Lattice::Hexagonal => 3,
+            Lattice::Square | Lattice::Rectangular { .. } => 4,
+        }
+    }
+
+    /// The fractional in-plane position of site `j`.
+    pub fn site(&self, j: usize) -> (f64, f64) {
+        match self {
+            Lattice::Hexagonal => [(0.0, 0.0), (1.0 / 3.0, 2.0 / 3.0), (2.0 / 3.0, 1.0 / 3.0)][j],
+            Lattice::Square | Lattice::Rectangular { .. } => {
+                [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)][j]
+            }
+        }
+    }
+
+    /// The name (`hexagonal`, `square`, `rectangular`).
+    pub fn name(&self) -> &'static str {
+        match self {
+            Lattice::Hexagonal => "hexagonal",
+            Lattice::Square => "square",
+            Lattice::Rectangular { .. } => "rectangular",
+        }
+    }
+}
+
+/// A reference cell for exporting chains.
 #[derive(Clone, Debug)]
 pub struct ReferenceCell {
+    /// The lattice parameter `a` (Å).
     pub a: f64,
+    /// The length `c` of the whole stack (Å); the layers are equally spaced.
     pub c: f64,
+    /// Height of the atoms above the plane of a layer (Å).
     pub z_up: f64,
+    /// Height of the atoms below the plane of a layer (Å, negative).
     pub z_down: f64,
+    /// Atom name → chemical species (`j → Mo`). Names not in the map that
+    /// look like an element (`Mo`, `S`, `Fe`) are used as they are.
     pub species_map: HashMap<String, String>,
+    /// The lattice and its sites.
+    pub lattice: Lattice,
+}
+
+/// How to place the atoms of `+a`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// The sign is vertical: `+a` above the plane (buckled specs).
+    Signed,
+    /// The spec is planar: `+a` in the plane.
+    Planar,
+}
+
+/// One atom, in fractional coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Atom {
+    /// The chemical species.
+    pub species: String,
+    /// The layer (0 is the bottom one).
+    pub layer: usize,
+    /// The site.
+    pub site: usize,
+    /// Fractional coordinates.
+    pub frac: [f64; 3],
 }
 
 impl ReferenceCell {
-    /// Load a `ReferenceCell` from a TOML file.
+    /// A hexagonal cell with an empty species map.
+    pub fn hexagonal(a: f64, c: f64, z_up: f64, z_down: f64) -> Self {
+        ReferenceCell {
+            a,
+            c,
+            z_up,
+            z_down,
+            species_map: HashMap::new(),
+            lattice: Lattice::Hexagonal,
+        }
+    }
+
+    /// Adds `atom → species` to the map.
+    pub fn with_species(mut self, atom: &str, species: &str) -> Self {
+        self.species_map
+            .insert(atom.to_string(), species.to_string());
+        self
+    }
+
+    /// Loads a cell from a TOML file:
     ///
     /// ```toml
     /// # examples/MoS2_1H.toml
@@ -36,125 +147,237 @@ impl ReferenceCell {
     /// c = 12.30
     /// z_up = 1.56
     /// z_down = -1.56
+    /// lattice = "hexagonal"   # or "square", or "rectangular" with b = …
     ///
     /// [species_map]
     /// j = "Mo"
     /// k = "S"
     /// ```
     pub fn from_toml(path: &std::path::Path) -> Result<Self, Box<dyn std::error::Error>> {
-    let s = std::fs::read_to_string(path).map_err(|e| {
-        format!(
-            "failed to read ReferenceCell from '{}': {}",
-            path.display(),
-            e
-        )
-    })?;
-    let t: ReferenceCellToml = toml::from_str(&s).map_err(|e| {
-        format!(
-            "failed to parse ReferenceCell from '{}': {}",
-            path.display(),
-            e
-        )
-    })?;
-    Ok(ReferenceCell {
-        a: t.a,
-        c: t.c,
-        z_up: t.z_up,
-        z_down: t.z_down,
-        species_map: t.species_map,
-    })
+        let s = std::fs::read_to_string(path).map_err(|e| {
+            format!(
+                "failed to read ReferenceCell from '{}': {e}",
+                path.display()
+            )
+        })?;
+        Self::from_toml_str(&s).map_err(|e| {
+            format!(
+                "failed to parse ReferenceCell from '{}': {e}",
+                path.display()
+            )
+            .into()
+        })
     }
-    /// Validate the cell against a chain (rules V1-V5).
-    pub fn validate(&self, chain: &JamChain) -> Result<(), ReferenceCellError> {
-        let has_down = chain.rows().iter().flatten().any(|t| matches!(t, Token::Down(_)));
-        let has_buckled = chain.rows().iter().flatten().any(|t| matches!(t, Token::Buckled { .. }));
-        let has_fixed = chain.rows().iter().flatten().any(|t| matches!(t, Token::Fixed(_)));
-        let has_up = chain.rows().iter().flatten().any(|t| matches!(t, Token::Up(_)));
 
-        // V1
-        if has_down && self.z_down == 0.0 {
-            return Err(ReferenceCellError::V1 { z_down: self.z_down });
+    /// Reads a cell from TOML text.
+    pub fn from_toml_str(s: &str) -> Result<Self, String> {
+        let t: ReferenceCellToml = toml::from_str(s).map_err(|e| e.to_string())?;
+        let lattice = match (t.lattice.as_deref().unwrap_or("hexagonal"), t.b) {
+            ("hexagonal" | "hex", None) => Lattice::Hexagonal,
+            ("square" | "tetragonal", None) => Lattice::Square,
+            ("rectangular" | "rect", Some(b)) => Lattice::Rectangular { b },
+            ("rectangular" | "rect", None) => return Err("a rectangular lattice needs b".into()),
+            (other, None) => {
+                return Err(format!(
+                    "unknown lattice '{other}' (hexagonal, square, rectangular)"
+                ))
+            }
+            (_, Some(_)) => return Err("b is only for a rectangular lattice".into()),
+        };
+        Ok(ReferenceCell {
+            a: t.a,
+            c: t.c,
+            z_up: t.z_up,
+            z_down: t.z_down,
+            species_map: t.species_map,
+            lattice,
+        })
+    }
+
+    /// Checks the cell against a chain (rules V1–V6).
+    pub fn validate(&self, chain: &Chain, placement: Placement) -> Result<(), ReferenceCellError> {
+        if chain.r() != self.lattice.sites() {
+            return Err(ReferenceCellError::V6 {
+                lattice: self.lattice.name(),
+                sites: self.lattice.sites(),
+                columns: chain.r(),
+            });
         }
-        // V2
-        if has_buckled && (self.z_up == self.z_down || !(self.z_down < 0.0 && 0.0 < self.z_up)) {
-            return Err(ReferenceCellError::V2 { z_up: self.z_up, z_down: self.z_down });
+        let tokens = chain.tokens();
+        let has_neg = tokens.iter().any(|t| matches!(t, Token::Neg(_)));
+        let has_pos = tokens.iter().any(|t| matches!(t, Token::Pos(_)));
+        let pairs: Vec<&Token> = tokens
+            .iter()
+            .filter(|t| matches!(t, Token::Pair(..)))
+            .collect();
+        if has_neg && self.z_down == 0.0 {
+            return Err(ReferenceCellError::V1 {
+                z_down: self.z_down,
+            });
         }
-        // V2a: symmetric buckled pairs must have |z_up| == |z_down|.
-        if has_buckled {
-            for row in chain.rows() {
-                for token in row {
-                    if let Token::Buckled { up, down } = token {
-                        if up == down && (self.z_up.abs() - self.z_down.abs()).abs() > 1e-9 {
-                            return Err(ReferenceCellError::V2a {
-                                z_up: self.z_up,
-                                z_down: self.z_down,
-                                up: up.clone(),
-                                down: down.clone(),
-                            });
-                        }
-                    }
+        if !pairs.is_empty() && !(self.z_down < 0.0 && 0.0 < self.z_up) {
+            return Err(ReferenceCellError::V2 {
+                z_up: self.z_up,
+                z_down: self.z_down,
+            });
+        }
+        for t in pairs {
+            if let Token::Pair(up, down) = t {
+                if up == down && (self.z_up.abs() - self.z_down.abs()).abs() > 1e-9 {
+                    return Err(ReferenceCellError::V2a {
+                        z_up: self.z_up,
+                        z_down: self.z_down,
+                        atom: up.to_string(),
+                    });
                 }
             }
         }
-        // V3: Fixed → no requirement.
-        let _ = has_fixed;
-        // V4
-        if has_up && !has_down && !has_buckled && self.z_up == 0.0 {
+        if has_pos && placement == Placement::Signed && self.z_up == 0.0 {
             return Err(ReferenceCellError::V4 { z_up: self.z_up });
-        }
-        // V5: warning only.
-        let has_any_atom = has_up || has_down || has_buckled || has_fixed;
-        if !has_any_atom {
-            eprintln!("[laminar-io] warning: chain has no atoms; V5 applies");
         }
         Ok(())
     }
 
-    /// Look up the chemical species for a JAM letter.
-    pub fn species(&self, letter: &str) -> Result<&str, ReferenceCellError> {
-        self.species_map
-            .get(letter)
-            .map(|s| s.as_str())
-            .ok_or_else(|| ReferenceCellError::MissingSpecies(letter.to_string()))
+    /// The species of an atom name: the map, or the name itself when it
+    /// looks like an element symbol (an uppercase letter, then at most two
+    /// lowercase letters).
+    pub fn species(&self, atom: &str) -> Result<String, ReferenceCellError> {
+        if let Some(s) = self.species_map.get(atom) {
+            return Ok(s.clone());
+        }
+        let mut chars = atom.chars();
+        let looks_like_element = chars.next().is_some_and(|c| c.is_ascii_uppercase())
+            && atom.len() <= 3
+            && chars.all(|c| c.is_ascii_lowercase());
+        if looks_like_element {
+            Ok(atom.to_string())
+        } else {
+            Err(ReferenceCellError::MissingSpecies(atom.to_string()))
+        }
+    }
+
+    /// The atoms of a chain, in fractional coordinates, layer by layer and
+    /// site by site (validated first).
+    pub fn atoms(
+        &self,
+        chain: &Chain,
+        placement: Placement,
+    ) -> Result<Vec<Atom>, ReferenceCellError> {
+        self.validate(chain, placement)?;
+        let n = chain.n();
+        let mut out = Vec::new();
+        for (i, row) in chain.rows().enumerate() {
+            let z0 = (2.0 * i as f64 + 1.0) / (2.0 * n as f64);
+            for (j, token) in row.iter().enumerate() {
+                let (x, y) = self.lattice.site(j);
+                let mut put = |atom: &str, dz: f64| -> Result<(), ReferenceCellError> {
+                    out.push(Atom {
+                        species: self.species(atom)?,
+                        layer: i,
+                        site: j,
+                        frac: [x, y, z0 + dz / self.c],
+                    });
+                    Ok(())
+                };
+                match token {
+                    Token::Zero => {}
+                    Token::Fixed(a) => put(a, 0.0)?,
+                    Token::Pos(a) => put(
+                        a,
+                        match placement {
+                            Placement::Signed => self.z_up,
+                            Placement::Planar => 0.0,
+                        },
+                    )?,
+                    Token::Neg(a) => put(a, self.z_down)?,
+                    Token::Pair(a, b) => {
+                        put(a, self.z_up)?;
+                        put(b, self.z_down)?;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The second lattice parameter.
+    pub fn b(&self) -> f64 {
+        match self.lattice {
+            Lattice::Rectangular { b } => b,
+            _ => self.a,
+        }
+    }
+
+    /// The angle `γ` (degrees).
+    pub fn gamma(&self) -> f64 {
+        match self.lattice {
+            Lattice::Hexagonal => 120.0,
+            _ => 90.0,
+        }
+    }
+
+    /// The lattice vectors (Å, Cartesian, rows `a`, `b`, `c`).
+    pub fn vectors(&self) -> [[f64; 3]; 3] {
+        let g = self.gamma().to_radians();
+        let b = self.b();
+        [
+            [self.a, 0.0, 0.0],
+            [b * g.cos(), b * g.sin(), 0.0],
+            [0.0, 0.0, self.c],
+        ]
     }
 }
 
-#[derive(Debug)]
+/// A cell that cannot export a chain.
+#[derive(Debug, Clone, PartialEq)]
 pub enum ReferenceCellError {
+    /// `-a` with `z_down = 0`.
     V1 { z_down: f64 },
+    /// `(+a-b)` without `z_down < 0 < z_up`.
     V2 { z_up: f64, z_down: f64 },
-    V2a { z_up: f64, z_down: f64, up: String, down: String },
+    /// `(+a-a)` with `|z_up| ≠ |z_down|`.
+    V2a {
+        z_up: f64,
+        z_down: f64,
+        atom: String,
+    },
+    /// `+a` out of the plane with `z_up = 0`.
     V4 { z_up: f64 },
+    /// The lattice has a different number of sites.
+    V6 {
+        lattice: &'static str,
+        sites: usize,
+        columns: usize,
+    },
+    /// An atom name with no species.
     MissingSpecies(String),
 }
 
 impl fmt::Display for ReferenceCellError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ReferenceCellError::V1 { z_down } => write!(
-                f,
-                "V1: chain contains Down token but z_down = {} (must be != 0)",
-                z_down
-            ),
+            ReferenceCellError::V1 { z_down } => {
+                write!(f, "V1: the chain has -a tokens but z_down = {z_down} (must be ≠ 0)")
+            }
             ReferenceCellError::V2 { z_up, z_down } => write!(
                 f,
-                "V2: chain contains Buckled token but z_up = {}, z_down = {} \
-                 (must have z_down < 0 < z_up and z_up != z_down)",
-                z_up, z_down
+                "V2: the chain has (+a-b) pairs but z_up = {z_up}, z_down = {z_down} (must have z_down < 0 < z_up)"
             ),
-            ReferenceCellError::V2a { z_up, z_down, up, down } => write!(
+            ReferenceCellError::V2a { z_up, z_down, atom } => write!(
                 f,
-                "V2a: buckled pair (+{}-{}) is symmetric (up == down) but \
-                 |z_up| = {} != |z_down| = {} (must be equal)",
-                up, down, z_up.abs(), z_down.abs()
+                "V2a: the pair (+{atom}-{atom}) is symmetric but |z_up| = {} ≠ |z_down| = {}",
+                z_up.abs(),
+                z_down.abs()
             ),
-            ReferenceCellError::V4 { z_up } => write!(
+            ReferenceCellError::V4 { z_up } => {
+                write!(f, "V4: the chain has +a tokens above the plane but z_up = {z_up} (must be ≠ 0)")
+            }
+            ReferenceCellError::V6 { lattice, sites, columns } => write!(
                 f,
-                "V4: chain contains Up token but z_up = {} (must be != 0)",
-                z_up
+                "V6: a {lattice} lattice has {sites} sites, the chain has {columns} columns"
             ),
             ReferenceCellError::MissingSpecies(s) => {
-                write!(f, "species_map missing letter '{}'", s)
+                write!(f, "no species for the atom '{s}' (add it to species_map, or name the atoms with --atoms)")
             }
         }
     }
@@ -162,181 +385,147 @@ impl fmt::Display for ReferenceCellError {
 
 impl std::error::Error for ReferenceCellError {}
 
-/// TOML schema for `ReferenceCell::from_toml`.
 #[derive(serde::Deserialize)]
 struct ReferenceCellToml {
     a: f64,
     c: f64,
     z_up: f64,
     z_down: f64,
+    #[serde(default)]
     species_map: HashMap<String, String>,
+    lattice: Option<String>,
+    b: Option<f64>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use laminar_core::JamOption;
+    use laminar_core::Syntax;
+
+    fn chain(s: &str) -> Chain {
+        let r = laminar_core::token::parse_tokens(s.split('/').next().unwrap())
+            .unwrap()
+            .len();
+        Chain::parse(s, r, Syntax::Rows, "X").unwrap()
+    }
 
     fn cell(z_up: f64, z_down: f64) -> ReferenceCell {
-        let mut species_map = HashMap::new();
-        species_map.insert("j".into(), "X".into());
-        species_map.insert("k".into(), "Y".into());
-        ReferenceCell { a: 3.0, c: 10.0, z_up, z_down, species_map }
-    }
-
-    // ---------- V1: Down with z_down == 0 ----------
-
-    #[test]
-    fn v1_down_with_zero_z_down_fails() {
-        let chain = JamChain::parse("+0+j-j", JamOption::BU).unwrap();
-        let c = cell(1.5, 0.0);
-        assert!(matches!(c.validate(&chain), Err(ReferenceCellError::V1 { .. })));
+        ReferenceCell::hexagonal(3.0, 10.0, z_up, z_down)
+            .with_species("j", "X")
+            .with_species("k", "Y")
+            .with_species("l", "Z")
     }
 
     #[test]
-    fn v1_down_with_nonzero_z_down_passes() {
-        let chain = JamChain::parse("+0+j-j", JamOption::BU).unwrap();
-        let c = cell(1.5, -1.5);
-        assert!(c.validate(&chain).is_ok());
-    }
-
-    // ---------- V2: Buckled with z_up == z_down, or z_down >= 0 ----------
-
-    #[test]
-    fn v2_buckled_with_equal_z_fails() {
-        // OneH uses *j (Fixed), per Tabla 7.
-        let chain = JamChain::parse("+0*j(+k-k)", JamOption::OneH).unwrap();
-        let c = cell(1.5, 1.5);
-        assert!(matches!(c.validate(&chain), Err(ReferenceCellError::V2 { .. })));
-    }
-
-    #[test]
-    fn v2_buckled_with_nonneg_z_down_fails() {
-        let chain = JamChain::parse("+0*j(+k-k)", JamOption::OneH).unwrap();
-        let c = cell(1.5, 0.5);
-        assert!(matches!(c.validate(&chain), Err(ReferenceCellError::V2 { .. })));
-    }
-
-    #[test]
-    fn v2_buckled_with_valid_z_passes() {
-        let chain = JamChain::parse("+0*j(+k-k)", JamOption::OneH).unwrap();
-        let c = cell(1.5, -1.5);
-        assert!(c.validate(&chain).is_ok());
-    }
-
-    // ---------- V2a: symmetric buckled pair needs |z_up| == |z_down| ----------
-
-    #[test]
-    fn v2a_symmetric_pair_with_unequal_abs_fails() {
-        // up == down ("k" == "k"), but |z_up| != |z_down|.
-        let chain = JamChain::parse("+0*j(+k-k)", JamOption::OneH).unwrap();
-        let c = cell(2.0, -1.0);
-        assert!(matches!(c.validate(&chain), Err(ReferenceCellError::V2a { .. })));
-    }
-
-    #[test]
-    fn v2a_symmetric_pair_with_equal_abs_passes() {
-        let chain = JamChain::parse("+0*j(+k-k)", JamOption::OneH).unwrap();
-        let c = cell(1.5, -1.5);
-        assert!(c.validate(&chain).is_ok());
-    }
-
-    // ---------- V4: Up-only chain needs z_up != 0 ----------
-
-    #[test]
-    fn v4_up_only_with_zero_z_up_fails() {
-        let chain = JamChain::parse("+0+j+j", JamOption::PL).unwrap();
-        let c = cell(0.0, 0.0);
-        assert!(matches!(c.validate(&chain), Err(ReferenceCellError::V4 { .. })));
-    }
-
-    #[test]
-    fn v4_up_only_with_nonzero_z_up_passes() {
-        let chain = JamChain::parse("+0+j+j", JamOption::PL).unwrap();
-        let c = cell(1.5, 0.0); // z_down irrelevant for PL
-        assert!(c.validate(&chain).is_ok());
-    }
-
-    // ---------- Missing species ----------
-
-    #[test]
-    fn missing_species_errors() {
-        let c = cell(1.5, -1.5);
+    fn v1() {
+        let c = chain("+0+j-j");
         assert!(matches!(
-            c.species("z"),
+            cell(1.5, 0.0).validate(&c, Placement::Signed),
+            Err(ReferenceCellError::V1 { .. })
+        ));
+        assert!(cell(1.5, -1.5).validate(&c, Placement::Signed).is_ok());
+    }
+
+    #[test]
+    fn v2_and_v2a() {
+        let c = chain("+0*j(+k-k)");
+        assert!(matches!(
+            cell(1.5, 1.5).validate(&c, Placement::Planar),
+            Err(ReferenceCellError::V2 { .. })
+        ));
+        assert!(matches!(
+            cell(1.5, 0.5).validate(&c, Placement::Planar),
+            Err(ReferenceCellError::V2 { .. })
+        ));
+        assert!(matches!(
+            cell(2.0, -1.0).validate(&c, Placement::Planar),
+            Err(ReferenceCellError::V2a { .. })
+        ));
+        assert!(cell(1.5, -1.5).validate(&c, Placement::Planar).is_ok());
+        // A Janus pair may be asymmetric.
+        let j = chain("+0*j(+k-l)");
+        assert!(cell(1.7, -1.5).validate(&j, Placement::Signed).is_ok());
+        assert!(matches!(
+            cell(1.6, 0.5).validate(&j, Placement::Signed),
+            Err(ReferenceCellError::V2 { .. })
+        ));
+    }
+
+    #[test]
+    fn v4_only_out_of_the_plane() {
+        let c = chain("+0+j+j");
+        assert!(matches!(
+            cell(0.0, 0.0).validate(&c, Placement::Signed),
+            Err(ReferenceCellError::V4 { .. })
+        ));
+        assert!(cell(0.0, 0.0).validate(&c, Placement::Planar).is_ok());
+    }
+
+    #[test]
+    fn v6_sites_and_columns() {
+        let c = chain("*Fe+Se*Fe-Se");
+        assert!(matches!(
+            cell(1.5, -1.5).validate(&c, Placement::Signed),
+            Err(ReferenceCellError::V6 { .. })
+        ));
+        let mut sq = cell(1.5, -1.5);
+        sq.lattice = Lattice::Square;
+        assert!(sq.validate(&c, Placement::Signed).is_ok());
+    }
+
+    #[test]
+    fn species_fall_back_to_element_names() {
+        let c = cell(1.5, -1.5);
+        assert_eq!(c.species("j").unwrap(), "X");
+        assert_eq!(c.species("Mo").unwrap(), "Mo");
+        assert_eq!(c.species("Se").unwrap(), "Se");
+        assert!(matches!(
+            c.species("m"),
+            Err(ReferenceCellError::MissingSpecies(_))
+        ));
+        assert!(matches!(
+            c.species("MoS"),
             Err(ReferenceCellError::MissingSpecies(_))
         ));
     }
 
-    // ---------- Janus-specific validation ----------
-
-    fn janus_cell(z_up: f64, z_down: f64) -> ReferenceCell {
-        let mut species_map = HashMap::new();
-        species_map.insert("j".into(), "Mo".into());
-        species_map.insert("k".into(), "S".into());
-        species_map.insert("l".into(), "Se".into());
-        ReferenceCell { a: 3.2, c: 12.5, z_up, z_down, species_map }
+    #[test]
+    fn atoms_heights() {
+        let c = chain("+0*j(+k-k)/+0*j(+k-k)");
+        let atoms = cell(1.0, -1.0).atoms(&c, Placement::Planar).unwrap();
+        assert_eq!(atoms.len(), 6);
+        let z: Vec<f64> = atoms.iter().map(|a| a.frac[2]).collect();
+        assert!((z[0] - 0.25).abs() < 1e-12);
+        assert!((z[1] - 0.35).abs() < 1e-12);
+        assert!((z[2] - 0.15).abs() < 1e-12);
+        // Planar: +j in the plane.
+        let pl = cell(1.0, -1.0)
+            .atoms(&chain("+0+j+j"), Placement::Planar)
+            .unwrap();
+        assert!(pl.iter().all(|a| (a.frac[2] - 0.5).abs() < 1e-12));
     }
 
     #[test]
-    fn v2_janus_pair_with_symmetric_z_passes() {
-        // Janus (+k-l) with |z_up| == |z_down| passes V2a
-        // (V2a only requires equality for symmetric pairs, up==down).
-        let chain = JamChain::parse("+0*j(+k-l)", JamOption::Janus1H).unwrap();
-        let c = janus_cell(1.6, -1.6);
-        assert!(c.validate(&chain).is_ok());
-    }
-
-    #[test]
-    fn v2_janus_pair_with_asymmetric_z_passes() {
-        // Janus (+k-l) with asymmetric z (S at 1.7, Se at -1.5) is allowed.
-        // V2a only requires |z_up| == |z_down| for symmetric pairs.
-        let chain = JamChain::parse("+0*j(+k-l)", JamOption::Janus1H).unwrap();
-        let c = janus_cell(1.7, -1.5);
-        assert!(c.validate(&chain).is_ok());
-    }
-
-    #[test]
-    fn v2_janus_pair_with_nonneg_z_down_fails() {
-        // V2 still requires z_down < 0 < z_up, regardless of symmetry.
-        let chain = JamChain::parse("+0*j(+k-l)", JamOption::Janus1H).unwrap();
-        let c = janus_cell(1.6, 0.5);
-        assert!(matches!(
-            c.validate(&chain),
-            Err(ReferenceCellError::V2 { .. })
-        ));
-    }
-
-    #[test]
-    fn v2_janus_pair_with_equal_z_fails() {
-        // V2 still requires z_up != z_down.
-        let chain = JamChain::parse("+0*j(+k-l)", JamOption::Janus1H).unwrap();
-        let c = janus_cell(1.5, 1.5);
-        assert!(matches!(
-            c.validate(&chain),
-            Err(ReferenceCellError::V2 { .. })
-        ));
-    }
-
-    // ---------- TOML loading (Fase 2a) ----------
-
-    #[test]
-    fn from_toml_parses_reference_cell() {
-        use std::io::Write;
-        let mut f = tempfile::NamedTempFile::new().unwrap();
-        writeln!(f, "a = 3.16").unwrap();
-        writeln!(f, "c = 12.30").unwrap();
-        writeln!(f, "z_up = 1.56").unwrap();
-        writeln!(f, "z_down = -1.56").unwrap();
-        writeln!(f, "[species_map]").unwrap();
-        writeln!(f, "j = \"Mo\"").unwrap();
-        writeln!(f, "k = \"S\"").unwrap();
-        let cell = ReferenceCell::from_toml(f.path()).unwrap();
-        assert!((cell.a - 3.16).abs() < 1e-9);
-        assert!((cell.c - 12.30).abs() < 1e-9);
-        assert!((cell.z_up - 1.56).abs() < 1e-9);
-        assert!((cell.z_down + 1.56).abs() < 1e-9);
-        assert_eq!(cell.species_map.get("j").map(|s| s.as_str()), Some("Mo"));
-        assert_eq!(cell.species_map.get("k").map(|s| s.as_str()), Some("S"));
+    fn from_toml() {
+        let cell = ReferenceCell::from_toml_str(
+            "a = 3.16\nc = 12.30\nz_up = 1.56\nz_down = -1.56\n[species_map]\nj = \"Mo\"\nk = \"S\"\n",
+        )
+        .unwrap();
+        assert_eq!(cell.lattice, Lattice::Hexagonal);
+        assert_eq!(cell.species("j").unwrap(), "Mo");
+        let sq = ReferenceCell::from_toml_str(
+            "a = 3.77\nc = 5.5\nz_up = 1.47\nz_down = -1.47\nlattice = \"square\"\n",
+        )
+        .unwrap();
+        assert_eq!(sq.lattice, Lattice::Square);
+        let r = ReferenceCell::from_toml_str(
+            "a = 3\nb = 4\nc = 5\nz_up = 1\nz_down = -1\nlattice = \"rectangular\"\n",
+        )
+        .unwrap();
+        assert_eq!(r.b(), 4.0);
+        assert!(ReferenceCell::from_toml_str(
+            "a = 3\nc = 5\nz_up = 1\nz_down = -1\nlattice = \"rectangular\"\n"
+        )
+        .is_err());
     }
 }
