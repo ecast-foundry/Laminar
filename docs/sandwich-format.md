@@ -32,7 +32,8 @@ of `g` on the given chain and land exactly on `g · c`.
 ```text
 {
   "format": "sandwich", "version": 1, "generator": "Laminar 0.2.0-dev", "title": …,
-  "instance": {name, description, spec, sites, placement: "signed" | "planar"},
+  "instance": {name, description, spec, sites, placement: "signed" | "planar",
+               kinds?: [names of the kinds of layer, for a heterostack]},
   "group": {
     "order": |G|,
     "mul": [[index of g_i · g_j]],

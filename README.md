@@ -84,6 +84,8 @@ laminar count -o BU -n 2..10 --types
 laminar group -o BBU
 laminar polytypes -k 1..8                       # close packing
 laminar hetero --kind OneH --kind Janus1H -n 1..4
+laminar hetero --kind OneH=Mo,S --kind Janus1H=W,S2,Se -n 2 --composition 1,1 \
+  -e sandwich --output out/ --reference-cell cell.toml   # S2: a sulfur at its own height
 
 # Every material of n layers as a structure file (slabs: open stacks with vacuum)
 laminar materials -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml

@@ -102,6 +102,7 @@
       <option value="examples/TiS2_1T_chiral_bilayer.sandwich" data-i18n="exTiS2"></option>
       <option value="examples/MoSSe_Janus_bilayer.sandwich" data-i18n="exJanus1H"></option>
       <option value="examples/MoSSe_Janus1T_bilayer.sandwich" data-i18n="exJanus1T"></option>
+      <option value="examples/MoS2_WSSe_hetero_bilayer.sandwich" data-i18n="exHetero"></option>
     </optgroup>
     <optgroup data-i18n-label="gCp">
       <option value="examples/Cu_fcc_ABC.sandwich" data-i18n="exCuFcc"></option>
@@ -110,6 +111,13 @@
     <optgroup data-i18n-label="gSqRect">
       <option value="examples/square_diagB_bilayer.sandwich" data-i18n="exSquare"></option>
       <option value="examples/rect_longB_bilayer.sandwich" data-i18n="exRect"></option>
+    </optgroup>
+    <optgroup data-i18n-label="gCmp">
+      <option value="examples/MoS2_1H_bilayer_1.sandwich" data-i18n="exB1"></option>
+      <option value="examples/MoS2_1H_bilayer_2.sandwich" data-i18n="exB2"></option>
+      <option value="examples/MoS2_1H_bilayer_3.sandwich" data-i18n="exB3"></option>
+      <option value="examples/MoS2_1H_bilayer_4.sandwich" data-i18n="exB4"></option>
+      <option value="examples/MoS2_1H_bilayer_5.sandwich" data-i18n="exB5"></option>
     </optgroup>
     <optgroup data-i18n-label="gPbo">
       <option value="examples/FeSe_shifted_bilayer.sandwich" data-i18n="exFeSeShift"></option>
@@ -121,6 +129,23 @@
 
   <h2 data-i18n="material"></h2>
   <dl class="facts" id="facts"></dl>
+
+  <h2 data-i18n="compare"></h2>
+  <div class="buttons">
+    <button id="cmp-orbit" data-i18n="cmpOrbit"></button>
+    <button id="cmp-open" data-i18n="cmpOpen"></button>
+    <input id="cmp-file" type="file" accept=".sandwich,.json" hidden>
+  </div>
+  <select id="cmp-examples" style="margin-top:6px;width:100%"></select>
+  <div id="cmp-box" style="display:none;margin-top:6px">
+    <select id="cmp-member" class="mono" style="width:100%;font-size:11px"></select>
+    <div id="cmp-verdict" style="margin-top:6px"></div>
+    <div class="buttons" style="margin-top:6px">
+      <button id="cmp-go" class="primary" style="display:none"></button>
+      <button id="cmp-clear" data-i18n="cmpClear"></button>
+    </div>
+    <div class="note" data-i18n="cmpRight"></div>
+  </div>
 
   <h2 data-i18n="layers"></h2>
   <div id="layers"></div>
@@ -149,6 +174,11 @@
     <span data-i18n="duration"></span><input id="speed" type="range" min="0.5" max="5" step="0.1" value="2">
   </div>
   <div class="buttons" style="margin:4px 0"><button id="repatch" data-i18n="repatch" data-i18n-title="repatchTitle"></button></div>
+  <div class="grid2" style="margin:4px 0">
+    <span data-i18n="labels"></span>
+    <select id="labels"><option value="none" data-i18n="lbNone"></option><option value="layers" data-i18n="lbLayers" selected></option><option value="species" data-i18n="lbSpecies"></option><option value="both" data-i18n="lbBoth"></option></select>
+  </div>
+  <label class="row"><input id="ao" type="checkbox" checked> <span data-i18n="ao"></span></label>
   <label class="row"><input id="bonds" type="checkbox" checked> <span data-i18n="bonds"></span></label>
   <label class="row"><input id="cell" type="checkbox" checked> <span data-i18n="cell"></span></label>
   <label class="row"><input id="ortho" type="checkbox"> <span data-i18n="ortho"></span></label>

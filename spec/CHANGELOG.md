@@ -98,8 +98,27 @@ written in either order and is stored as `(+a-b)`.
   them one by one, and exports PNG and WebM. Its motion paths are tested
   with Node (`viewer/test`).
   Mirrors are shown as rigid layers sliding in their planes. The interface
-  is in Spanish and English. There are 19 examples
+  is in Spanish and English. There are 25 examples
   (`viewer/examples/make.sh`).
+  Motions end near where the structure was first drawn, so it never
+  drifts out of its cell. A second material can be drawn beside the
+  first: the viewer says whether the two are identical, equivalent (by
+  which element) or inequivalent. Labels (layer letters, element symbols)
+  and ambient occlusion are available.
+
+### `hetero -e`: heterostacks as structures
+
+- `laminar hetero … --composition S -n N -e FORMAT` writes the materials
+  of one composition: `cif`, `poscar`, `xyz`, `sandwich` (one file per
+  material), `jam` or `stdout`.
+- Heights go by atom name. The same element at two heights in two kinds
+  takes two names, e.g. `--kind Janus1H=W,S2,Se` with `S2 = "S"` in
+  `species_map` and `S2` in `heights`.
+- `PL` and `BPL` kinds are refused. Their `+a` lies in the plane, but
+  heterostacks count with the buckled spec, where `+a` is above it.
+- `.sandwich` gains an optional `instance.kinds`. `laminar_io` gains
+  `rows_to_sandwich`, which takes any rows with a name (`Named`), not only
+  an instance.
 
 ### PbO type with Fe displaced in the plane
 

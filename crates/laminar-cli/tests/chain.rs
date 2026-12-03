@@ -273,6 +273,91 @@ fn hetero_polynomial() {
 }
 
 #[test]
+fn hetero_exports_one_composition() {
+    use std::io::Write;
+    // The Janus sulfur is named S2: its own height, species S.
+    let mut cell = tempfile::NamedTempFile::new().unwrap();
+    writeln!(
+        cell,
+        "a = 3.16\nd = 6.15\nz_up = 1.56\nz_down = -1.56\n\
+         [heights]\nS2 = 1.62\nSe = 1.68\n[species_map]\nS2 = \"S\""
+    )
+    .unwrap();
+    let cell = cell.path().to_str().unwrap().to_string();
+    let kinds = ["hetero", "--kind", "OneH=Mo,S", "--kind", "Janus1H=W,S2,Se"];
+    let run = |extra: &[&str]| laminar().args(kinds).args(extra).output().unwrap();
+
+    // -e stdout: the chains alone, the 12 materials of composition (1, 1).
+    let out = run(&["-n", "2", "--composition", "1,1", "-e", "stdout"]);
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.lines().count(), 12);
+    assert!(text.lines().all(|l| l.contains("*Mo") && l.contains("*W")));
+
+    // -e sandwich: one file per material; S2 is sulfur, at its own height.
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path().to_str().unwrap();
+    let out = run(&[
+        "-n",
+        "2",
+        "--composition",
+        "1,1",
+        "-e",
+        "sandwich",
+        "--output",
+        d,
+        "--reference-cell",
+        &cell,
+        "--json",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let files = j["files"].as_array().unwrap();
+    assert_eq!(files.len(), 12);
+    let doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(files[0].as_str().unwrap()).unwrap())
+            .unwrap();
+    assert_eq!(doc["instance"]["kinds"].as_array().unwrap().len(), 2);
+    let given = doc["material"]["given"].as_u64().unwrap() as usize;
+    let atoms = doc["members"][given]["atoms"].as_array().unwrap();
+    assert!(atoms.iter().all(|a| a["species"] != "S2"));
+    let height = |token: &str, species: &str| {
+        atoms
+            .iter()
+            .filter(|a| a["token"].as_str().unwrap().contains(token) && a["species"] == species)
+            .map(|a| a["cart"][2].as_f64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    let (w, s2) = (height("*W", "W")[0], height("+S2", "S"));
+    assert!(s2.iter().all(|z| (z - w - 1.62).abs() < 1e-6));
+
+    // Errors: no composition; a kind whose `+a` lies in the plane.
+    assert!(!run(&["-n", "2", "-e", "xyz", "--output", d])
+        .status
+        .success());
+    let out = laminar()
+        .args(["hetero", "--kind", "PL=C", "--kind", "OneH=Mo,S", "-n", "2"])
+        .args([
+            "--composition",
+            "1,1",
+            "-e",
+            "xyz",
+            "--output",
+            d,
+            "--reference-cell",
+            &cell,
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("buckled spec"));
+}
+
+#[test]
 fn group_of_jam() {
     let j = json(&["group", "-o", "BBU", "--json"]);
     assert_eq!(j["order"], 12);

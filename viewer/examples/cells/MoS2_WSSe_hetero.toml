@@ -1,0 +1,16 @@
+# MoS2 (1H) on Janus WSSe (1H): a heterostack. The Janus layer names its
+# sulfur S2 so that it sits at its own height; species_map makes it S.
+a = 3.16
+c = 12.30
+layers = 2
+z_up = 1.56
+z_down = -1.56
+vacuum = 15.0
+lattice = "hexagonal"
+
+[heights]
+S2 = 1.62
+Se = 1.68
+
+[species_map]
+S2 = "S"
