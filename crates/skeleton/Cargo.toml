@@ -3,7 +3,7 @@ name = "laminar-skeleton"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Fase 0.5: walking skeleton for MoS2 1H validation"
+description = "Walking skeleton: chain → κ → CIF on a MoS2 1H bilayer"
 
 [[bin]]
 name = "skeleton"

@@ -1,50 +1,40 @@
-//! Fase 0.5 end-to-end test.
+//! End to end: chain → κ → CIF.
 
-use laminar_core::{canon::kappa_fast, canon::kappa_literal, JamChain, JamOption};
-use laminar_io::cif::to_cif;
-use laminar_io::ReferenceCell;
-use std::collections::HashMap;
+use laminar_core::canonical::{kappa, kappa_columns};
+use laminar_core::instances::jam::JamOption;
+use laminar_core::{Chain, Syntax};
+use laminar_io::{placement_of, to_cif, ReferenceCell};
 
 #[test]
 fn skeleton_pipeline() {
-    // OneH uses *j (Fixed) per Tabla 7.
-    let chain = JamChain::parse("*j+0(+k-k)/*j+0(+k-k)", JamOption::OneH)
-        .expect("parse failed");
-    assert_eq!(chain.k(), 2);
-    assert_eq!(kappa_literal(&chain).raw(), kappa_fast(&chain).raw());
+    let rs = JamOption::OneH.row_system(None).unwrap();
+    let chain = Chain::parse("*j+0(+k-k)/*j+0(+k-k)", 3, Syntax::Rows, "X").unwrap();
+    assert_eq!(chain.n(), 2);
+    let c = rs.encode(&chain, None).unwrap();
+    assert_eq!(
+        rs.decode(&kappa(&rs, &c)),
+        kappa_columns(rs.spec(), &chain).unwrap()
+    );
 
-    let mut species_map = HashMap::new();
-    species_map.insert("j".into(), "Mo".into());
-    species_map.insert("k".into(), "S".into());
-    let cell = ReferenceCell {
-        a: 3.16,
-        c: 12.30,
-        z_up: 1.56,
-        z_down: -1.56,
-        species_map,
-    };
-
-    let cif = to_cif(&chain, &cell, "P 1").expect("to_cif failed");
-    assert!(cif.contains("Mo"));
-    assert!(cif.contains("S"));
+    let cell = ReferenceCell::hexagonal(3.16, 12.30, 1.56, -1.56)
+        .with_species("j", "Mo")
+        .with_species("k", "S");
+    let cif = to_cif(&chain, &cell, placement_of(rs.spec()), "MoS2").unwrap();
     assert_eq!(cif.lines().filter(|l| l.contains(" Mo ")).count(), 2);
     assert_eq!(cif.lines().filter(|l| l.contains(" S ")).count(), 4);
 }
 
 #[test]
-fn kappa_parity_for_k2_to_k4() {
-    let cases = [
-        ("*j+0(+k-k)/*j+0(+k-k)", JamOption::OneH),
-        ("*j+0(+k-k)/*j+0(+k-k)/*j+0(+k-k)", JamOption::OneH),
-        ("*j+0(+k-k)/*j+0(+k-k)/*j+0(+k-k)/*j+0(+k-k)", JamOption::OneH),
-    ];
-    for (s, opt) in cases {
-        let chain = JamChain::parse(s, opt).expect("parse failed");
+fn kappa_two_ways_for_n2_to_n4() {
+    let rs = JamOption::OneH.row_system(None).unwrap();
+    for n in 2..=4 {
+        let text = vec!["*j+0(+k-k)"; n].join("/");
+        let chain = Chain::parse(&text, 3, Syntax::Rows, "X").unwrap();
+        let c = rs.encode(&chain, None).unwrap();
         assert_eq!(
-            kappa_literal(&chain).raw(),
-            kappa_fast(&chain).raw(),
-            "mismatch for {}",
-            s
+            rs.decode(&kappa(&rs, &c)),
+            kappa_columns(rs.spec(), &chain).unwrap(),
+            "{text}"
         );
     }
 }
