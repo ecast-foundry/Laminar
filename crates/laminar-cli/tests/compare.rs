@@ -12,7 +12,8 @@ fn compare_equivalent_two_chains() {
         "compare",
         "+0*j(+k-k)/*j+0(+k-k)",
         "*j+0(+k-k)/+0*j(+k-k)",
-        "--option", "OneH",
+        "--option",
+        "OneH",
     ])
     .assert()
     .success()
@@ -29,7 +30,8 @@ fn compare_non_equivalent_chains() {
         "compare",
         "+0+j+j/+j+0+j",
         "+0+j+j/+0+j+j",
-        "--option", "PL",
+        "--option",
+        "PL",
     ])
     .assert()
     .success()
@@ -48,9 +50,12 @@ fn compare_from_files() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     cmd.args([
         "compare",
-        "--file", f1.path().to_str().unwrap(),
-        "--file", f2.path().to_str().unwrap(),
-        "--option", "PL",
+        "--file",
+        f1.path().to_str().unwrap(),
+        "--file",
+        f2.path().to_str().unwrap(),
+        "--option",
+        "PL",
     ])
     .assert()
     .success()
@@ -72,29 +77,19 @@ fn compare_infers_option() {
 fn compare_mixed_options_fails() {
     // A PL chain cannot be parsed as OneH.
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args([
-        "compare",
-        "+0+j+j",
-        "+0*j(+k-k)",
-        "--option", "OneH",
-    ])
-    .assert()
-    .failure()
-    .stderr(predicates::str::contains("chain"));
+    cmd.args(["compare", "+0+j+j", "+0*j(+k-k)", "--option", "OneH"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("chain"));
 }
 
 #[test]
 fn compare_invalid_chain_fails() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args([
-        "compare",
-        "invalid_chain",
-        "+0+j+j",
-        "--option", "PL",
-    ])
-    .assert()
-    .failure()
-    .stderr(predicates::str::contains("chain"));
+    cmd.args(["compare", "invalid_chain", "+0+j+j", "--option", "PL"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("chain"));
 }
 
 #[test]
@@ -141,10 +136,44 @@ fn compare_quiet_not_equivalent_exit_1() {
         "compare",
         "+0+j+j/+j+0+j",
         "+0+j+j/+0+j+j",
-        "--option", "PL",
+        "--option",
+        "PL",
         "-q",
     ])
     .assert()
     .code(1)
     .stdout("false\n");
+}
+
+#[test]
+fn compare_in_columns_syntax_with_atoms() {
+    // The same material, in JAM's columns syntax, with named atoms.
+    Command::cargo_bin("laminar")
+        .unwrap()
+        .args([
+            "--no-config",
+            "compare",
+            "*Mo*Mo/+0+0/(+S-S)(+S-S)",
+            "+0+0/*Mo*Mo/(+S-S)(+S-S)",
+            "-o",
+            "OneH",
+            "--atoms",
+            "Mo,S",
+            "--syntax",
+            "columns",
+        ])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("equivalent: true"));
+}
+
+#[test]
+fn compare_infers_other_cells() {
+    Command::cargo_bin("laminar")
+        .unwrap()
+        .args(["--no-config", "compare", "*Fe+Se*Fe-Se", "+Se*Fe-Se*Fe"])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("option=pbo:fese"))
+        .stdout(predicates::str::contains("equivalent: true"));
 }

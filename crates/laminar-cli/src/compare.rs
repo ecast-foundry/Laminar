@@ -1,22 +1,22 @@
-//! `compare`: check equivalence between JAM chains.
+//! `compare`: are the chains the same material?
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::PathBuf;
 
 use clap::Args;
 use serde::Serialize;
 
-use laminar_core::canon::kappa_fast;
-use laminar_core::types::JamChain;
-use laminar_core::JamOption;
+use laminar_core::canonical::kappa_with;
+use laminar_core::{Instance, InstanceId, RowChain, Syntax};
 
-use crate::common::{metadata, Metadata};
+use crate::common::{
+    collect_chains, element_name, metadata, read_chain, write_chain, InstanceArgs, Metadata, Result,
+};
 use crate::config::Config;
 
 #[derive(Args, Debug)]
 pub struct CompareArgs {
-    /// Chains to compare (positional).
+    /// Chains to compare.
     #[arg(value_name = "CHAIN")]
     pub chains: Vec<String>,
 
@@ -25,21 +25,18 @@ pub struct CompareArgs {
     #[arg(long = "file", value_name = "PATH")]
     pub files: Vec<PathBuf>,
 
-    /// JAM option: PL|BPL|BU|BBU|OneH|OneT|Janus1H|Janus1T.
-    /// If not given, uses config default, then infers from the chains.
-    #[arg(long, value_name = "OPT")]
-    pub option: Option<String>,
+    #[command(flatten)]
+    pub instance: InstanceArgs,
 
     /// Emit JSON to stdout.
     #[arg(long)]
     pub json: bool,
 
-    /// Print only `true` or `false` (one line). Exits 1 if not equivalent.
-    /// Useful for shell scripting: `if laminar compare A B -q; then ...`
+    /// Print only `true` or `false`; exit 1 if not equivalent.
     #[arg(short = 'q', long)]
     pub quiet: bool,
 
-    /// Emit extra diagnostics to stderr.
+    /// Extra diagnostics on stderr.
     #[arg(short = 'v', long)]
     pub verbose: bool,
 }
@@ -49,149 +46,106 @@ struct CompareOutput {
     command: &'static str,
     option: String,
     equivalent: bool,
+    /// chain → κ(chain).
     canonical_keys: BTreeMap<String, String>,
+    /// κ → the chains of that material.
     orbits: BTreeMap<String, Vec<String>>,
+    /// chain → an element g with g · chain = κ(chain).
+    to_canonical: BTreeMap<String, String>,
     metadata: Metadata,
 }
 
-pub fn run(
-    args: CompareArgs,
-    cfg: &Config,
-) -> Result<(), Box<dyn std::error::Error>> {
-    // 1. Collect all raw chains (positional + files).
-    let mut raw_chains: Vec<String> = args.chains.clone();
-    for path in &args.files {
-        let content = fs::read_to_string(path).map_err(|e| {
-            format!("failed to read chains from '{}': {}", path.display(), e)
-        })?;
-        for line in content.lines() {
-            let line = line.trim();
-            if !line.is_empty() && !line.starts_with('#') {
-                raw_chains.push(line.to_string());
-            }
+/// The first instance in which every chain is valid.
+fn infer(args: &InstanceArgs, cfg: &Config, raw: &[String]) -> Result<Instance> {
+    let atoms = args.atoms(cfg);
+    for id in InstanceId::all() {
+        let Ok(inst) = id.build(atoms.as_deref()) else {
+            continue;
+        };
+        let Ok(syntax) = args.input_syntax(cfg, &inst) else {
+            continue;
+        };
+        if raw.iter().all(|c| read_chain(&inst, c, syntax).is_ok()) {
+            return Ok(inst);
         }
     }
+    Err(
+        "no option holds every chain (pass --option, and --atoms if the atoms are not j, k, l)"
+            .into(),
+    )
+}
 
-    if raw_chains.is_empty() {
-        return Err("no chains to compare (pass positional chains or --file)".into());
+pub fn run(args: CompareArgs, cfg: &Config) -> Result<()> {
+    let raw = collect_chains(&args.chains, &args.files)?;
+    if raw.is_empty() {
+        return Err("no chains to compare (pass chains or --file)".into());
     }
-
-    // 2. Determine option: CLI > config > infer.
-    let option = match args
-        .option
-        .as_deref()
-        .or(cfg.defaults.option.as_deref())
-    {
-        Some(s) => parse_option(s)?,
-        None => infer_option(&raw_chains)?,
+    let inst = match args.instance.option_name(cfg) {
+        Some(_) => args.instance.instance(cfg)?,
+        None => infer(&args.instance, cfg, &raw)?,
     };
-    let opt_str = format!("{:?}", option);
+    let syntax: Syntax = args.instance.input_syntax(cfg, &inst)?;
+    let out_syntax = args.instance.output_syntax(cfg, &inst)?;
+    let name = inst.id.name();
 
-    // 3. Parse all chains.
-    let mut parsed: Vec<JamChain> = Vec::with_capacity(raw_chains.len());
-    for (i, raw) in raw_chains.iter().enumerate() {
-        match JamChain::parse(raw, option) {
-            Ok(c) => parsed.push(c),
-            Err(e) => {
-                return Err(format!("chain {} ({}): {}", i, raw, e).into());
-            }
-        }
+    let mut parsed: Vec<RowChain> = Vec::with_capacity(raw.len());
+    for (i, c) in raw.iter().enumerate() {
+        let (_, rc) = read_chain(&inst, c, syntax).map_err(|e| format!("chain {i} ({c}): {e}"))?;
+        parsed.push(rc);
     }
 
-    // 4. Canonicalize.
-    let canonical_keys: BTreeMap<String, String> = raw_chains
-        .iter()
-        .zip(&parsed)
-        .map(|(raw, chain)| (raw.clone(), kappa_fast(chain).raw()))
-        .collect();
-
+    let mut canonical_keys = BTreeMap::new();
+    let mut to_canonical = BTreeMap::new();
     let mut orbits: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (raw, canon) in &canonical_keys {
-        orbits.entry(canon.clone()).or_default().push(raw.clone());
+    for (r, c) in raw.iter().zip(&parsed) {
+        let (k, g) = kappa_with(&inst.rows, c);
+        let k = write_chain(&inst, &k, out_syntax)?;
+        canonical_keys.insert(r.clone(), k.clone());
+        to_canonical.insert(r.clone(), element_name(&inst, g));
+        orbits.entry(k).or_default().push(r.clone());
     }
     let equivalent = orbits.len() == 1;
 
     if args.verbose {
         eprintln!(
-            "[laminar] symmetry=honeycomb notation=jam version={}",
+            "[laminar] option={name} |G|={} chains={} materials={} version={}",
+            inst.rows.group().order(),
+            raw.len(),
+            orbits.len(),
             env!("CARGO_PKG_VERSION")
-        );
-        eprintln!(
-            "[laminar] option={} chains={} orbits={}",
-            opt_str,
-            raw_chains.len(),
-            orbits.len()
         );
     }
 
-    // 5. Report.
     if args.quiet {
-        println!("{}", equivalent);
+        println!("{equivalent}");
         if !equivalent {
             std::process::exit(1);
         }
     } else if args.json {
         let out = CompareOutput {
             command: "compare",
-            option: opt_str,
+            option: name,
             equivalent,
             canonical_keys,
             orbits,
-            metadata: metadata(),
+            to_canonical,
+            metadata: metadata(&inst, out_syntax),
         };
         println!("{}", serde_json::to_string(&out)?);
     } else {
-        println!("[compare] option={}", opt_str);
-        println!("equivalent: {}", equivalent);
+        println!("[compare] option={name}");
+        println!("equivalent: {equivalent}");
         println!("canonical_keys:");
-        for (raw, canon) in &canonical_keys {
-            println!("  {}  →  {}", raw, canon);
+        for (r, k) in &canonical_keys {
+            println!("  {r}  →  {k}   (g = {})", to_canonical[r]);
         }
         println!("orbits:");
-        for (canon, raws) in &orbits {
-            println!("  {}: {} chain(s)", canon, raws.len());
-            for r in raws {
-                println!("    - {}", r);
+        for (k, rs) in &orbits {
+            println!("  {k}: {} chain(s)", rs.len());
+            for r in rs {
+                println!("    - {r}");
             }
         }
     }
     Ok(())
-}
-
-/// Infer the JAM option from the chains, trying all 8 in order.
-fn infer_option(raw_chains: &[String]) -> Result<JamOption, Box<dyn std::error::Error>> {
-    let all_options = [
-        JamOption::PL,
-        JamOption::BPL,
-        JamOption::BU,
-        JamOption::BBU,
-        JamOption::OneH,
-        JamOption::OneT,
-        JamOption::Janus1H,
-        JamOption::Janus1T,
-    ];
-    for opt in all_options {
-        if raw_chains.iter().all(|raw| JamChain::parse(raw, opt).is_ok()) {
-            return Ok(opt);
-        }
-    }
-    Err("could not infer option from the given chains (use --option)".into())
-}
-
-fn parse_option(s: &str) -> Result<JamOption, Box<dyn std::error::Error>> {
-    match s {
-        "PL" => Ok(JamOption::PL),
-        "BPL" => Ok(JamOption::BPL),
-        "BU" => Ok(JamOption::BU),
-        "BBU" => Ok(JamOption::BBU),
-        "OneH" => Ok(JamOption::OneH),
-        "OneT" => Ok(JamOption::OneT),
-        "Janus1H" => Ok(JamOption::Janus1H),
-        "Janus1T" => Ok(JamOption::Janus1T),
-        _ => Err(format!(
-            "unknown option: {} (available: PL, BPL, BU, BBU, OneH, OneT, Janus1H, Janus1T)",
-            s
-        )
-        .into()),
-    }
 }
