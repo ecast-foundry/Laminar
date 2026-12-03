@@ -230,6 +230,8 @@ pub enum ChainError {
     Empty,
     /// A token error in part `part` (a row or a column).
     Token {
+        /// `row` or `column`.
+        what: &'static str,
         /// Index of the `/`-separated part.
         part: usize,
         /// The error.
@@ -270,7 +272,7 @@ impl fmt::Display for ChainError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ChainError::Empty => write!(f, "empty chain"),
-            ChainError::Token { part, source } => write!(f, "part {part}: {source}"),
+            ChainError::Token { what, part, source } => write!(f, "{what} {part}: {source}"),
             ChainError::RowLength { row, got, expected } => {
                 write!(f, "row {row} has {got} tokens, expected {expected}")
             }
@@ -308,8 +310,11 @@ impl<S: Spec<Token = Token>> Chain<S> {
             Syntax::Rows => {
                 let mut rows = Vec::new();
                 for (i, part) in s.split('/').enumerate() {
-                    let row = parse_tokens(part)
-                        .map_err(|source| ChainError::Token { part: i, source })?;
+                    let row = parse_tokens(part).map_err(|source| ChainError::Token {
+                        what: "row",
+                        part: i,
+                        source,
+                    })?;
                     if row.len() != r {
                         return Err(ChainError::RowLength {
                             row: i,
@@ -324,8 +329,11 @@ impl<S: Spec<Token = Token>> Chain<S> {
             Syntax::Columns => {
                 let mut cols = Vec::new();
                 for (j, part) in s.split('/').enumerate() {
-                    let col = parse_tokens(part)
-                        .map_err(|source| ChainError::Token { part: j, source })?;
+                    let col = parse_tokens(part).map_err(|source| ChainError::Token {
+                        what: "column",
+                        part: j,
+                        source,
+                    })?;
                     cols.push(col);
                 }
                 if cols.len() != r {

@@ -426,6 +426,18 @@ fn close_packed_open_stacks_match_strata() {
         if n <= 12 {
             let k = count_by_enumeration(&rs, n, Some(&rule));
             assert_eq!(BigUint::from(k), big(&v["stacks"]), "n={n} (enumeration)");
+            // Achiral stacks by walks = by enumeration (stabilizer turns over).
+            let mut ach = 0u64;
+            for_each_material(&rs, n, Some(&rule), |c| {
+                if stabilizer(&rs, c).elements().iter().any(|&g| rs.flips(g)) {
+                    ach += 1;
+                }
+            });
+            assert_eq!(
+                laminar_core::adjacency::achiral_adj(&rs, &rule, n),
+                BigUint::from(ach),
+                "n={n} achiral"
+            );
         }
     }
 }

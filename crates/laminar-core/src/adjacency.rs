@@ -202,3 +202,21 @@ pub fn burnside_sum_adj<S: Spec>(rs: &RowSystem<S>, rule: &Adjacency, n: usize) 
 pub fn orbits_adj<S: Spec>(rs: &RowSystem<S>, rule: &Adjacency, n: usize) -> BigUint {
     crate::counting::exact_div(burnside_sum_adj(rs, rule, n), rs.group().order())
 }
+
+/// Achiral materials with a rule: `2 Σ_{g flips} |Fix(g)| / |G|` (the same
+/// identity as [`crate::counting::achiral`], with the fixed points counted
+/// by walks).
+pub fn achiral_adj<S: Spec>(rs: &RowSystem<S>, rule: &Adjacency, n: usize) -> BigUint {
+    let s: BigUint = rs
+        .group()
+        .elements()
+        .filter(|&g| rs.flips(g))
+        .map(|g| fixed_count_adj(rs, rule, g, n))
+        .sum();
+    crate::counting::exact_div(s * 2u32, rs.group().order())
+}
+
+/// Chiral pairs with a rule: `N(n) − achiral`.
+pub fn chiral_pairs_adj<S: Spec>(rs: &RowSystem<S>, rule: &Adjacency, n: usize) -> BigUint {
+    orbits_adj(rs, rule, n) - achiral_adj(rs, rule, n)
+}
