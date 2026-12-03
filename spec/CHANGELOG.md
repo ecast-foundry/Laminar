@@ -79,11 +79,21 @@ written in either order and is stored as `(+a-b)`.
   by enumeration for small `n`, fixed points by brute force element by
   element); heterostacks `n = 1..16`; close-packed stacks `n = 1..16`
   and polytypes `k = 1..16`.
-- Square, rectangle and PbO type: against the `cells` block of
-  `strata-jam.json` (base row, `q`, group order, profile over the group,
-  orbit counts, achiral orbits and chiral pairs `n = 2..16`); FeTe alone against the all-marked
-  coefficients of `FeSe/FeTe`; relations proved in Strata (equal
-  profiles, `card_orbits_vertical`) and Burnside = enumeration.
+- Square, rectangle and PbO type (FeSe, FeTe, Janus): against the `cells`
+  block of `strata-jam.json` (spec, base row, `q`, group order, profile
+  over the group, orbit counts, achiral orbits and chiral pairs
+  `n = 2..16`); FeTe also against the all-marked coefficients of
+  `FeSe/FeTe`; relations proved in Strata (equal profiles,
+  `card_orbits_vertical`) and Burnside = enumeration.
+- The seven specs (`jam`, `sq`, `rect` planar and buckled, `pbo/vertical`)
+  against the `specs` block, element by element: product, action on the
+  sites, on every token, and the flip (`tests/specs.rs`).
+- The geometry realizes the action (`laminar-io/tests/geometry.rs`): for
+  every instance and every element `g`, the export of `g · c` is the image
+  of the export of `c` under an isometry (a point operation of the
+  lattice, found by search, a translation, and `z ↦ 1 − z` when `g` flips
+  the stack). Heights that are not mirror images (`z_down ≠ −z_up`) break
+  it; the validations do not catch that yet.
 - 110 Rust tests + 27 Python tests; parity with the published tables
   37/37; pymatgen validation 12/12.
 
