@@ -1,16 +1,19 @@
-# ReferenceCell for MoS2 in the 1H phase.
+# Reference cell for MoS2 in the 1H phase (hexagonal lattice).
 #
 # Used with:
-#   laminar sandwich -n 4 --option OneH -e cif \
-#       --output out/ --reference-cell examples/MoS2_1H.toml
+#   laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+#   laminar chain "+0*j(+k-k)/*j+0(+k-k)" -o OneH -e poscar --reference-cell examples/MoS2_1H.toml
 #
-# Lattice parameters are experimental values for bulk MoS2
-# (a = 3.16 Å, c = 12.30 Å). Override per material as needed.
+# a, c: experimental values for bulk 2H-MoS2 (a = 3.16 Å, c = 12.30 Å for
+# two layers); c is the length of the whole exported stack. Override per
+# material as needed. species_map turns the placeholder atoms j, k, l into
+# elements; it is not needed when the atoms are named with --atoms Mo,S.
 
 a = 3.16
 c = 12.30
 z_up = 1.56
 z_down = -1.56
+lattice = "hexagonal"
 
 [species_map]
 j = "Mo"

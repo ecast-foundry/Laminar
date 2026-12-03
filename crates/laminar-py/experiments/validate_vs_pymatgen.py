@@ -11,8 +11,9 @@ from pymatgen.analysis.structure_matcher import StructureMatcher
 
 
 CELLS = {
-    "PL":      dict(a=2.46, c=6.70,  z_up=0.01, z_down=0.0,   species_map={"j": "C"}),
-    "BPL":     dict(a=3.00, c=8.00,  z_up=0.01, z_down=0.0,   species_map={"j": "B", "k": "N"}),
+    # Planar options: +j sits in the plane, z_up is not used.
+    "PL":      dict(a=2.46, c=6.70,  z_up=0.0,  z_down=0.0,   species_map={"j": "C"}),
+    "BPL":     dict(a=3.00, c=8.00,  z_up=0.0,  z_down=0.0,   species_map={"j": "B", "k": "N"}),
     "BU":      dict(a=3.30, c=10.50, z_up=0.50, z_down=-0.50, species_map={"j": "P"}),
     "BBU":     dict(a=3.50, c=12.00, z_up=0.50, z_down=-0.50, species_map={"j": "B", "k": "N"}),
     "OneH":    dict(a=3.16, c=12.30, z_up=1.56, z_down=-1.56, species_map={"j": "Mo", "k": "S"}),
@@ -39,14 +40,14 @@ def expected_formula(option: str, n: int) -> Counter:
 def run_one(option: str, n: int) -> dict:
     cell_kwargs = CELLS[option]
     cell = laminar.ReferenceCell(**cell_kwargs)
-    chains = laminar.sandwich(n=n, option=option, export="stdout")
+    chains = laminar.Instance(option).materials(n)
     n_classes = len(chains)
     n_parsed = 0
     n_formula_ok = 0
     parsed_structures = []
 
-    for raw in chains:
-        chain = laminar.JamChain.parse(raw, option=option)
+    for chain in chains:
+        raw = chain.rows
         cif = chain.to_cif(cell)
         try:
             s = Structure.from_str(cif, fmt="cif")
