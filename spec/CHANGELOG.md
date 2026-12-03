@@ -91,6 +91,15 @@ written in either order and is stored as `(+a-b)`.
 - **The promise.** Each motion carries the atoms of the given chain onto
   those of its image, for every instance, as a slab and as bulk
   (`laminar-io/tests/sandwich.rs`).
+- **Sandwich, the viewer** (`viewer/`, a prototype): a static page with
+  Three.js. It shows a `.sandwich` file and animates the motion of each
+  element of the group, carrying the chain onto `g · c`. It also shows the
+  orbit and the stabilizer, shows layers that travel with flips, assembles
+  them one by one, and exports PNG and WebM. Its motion paths are tested
+  with Node (`viewer/test`).
+  Mirrors are shown as rigid layers sliding in their planes. The interface
+  is in Spanish and English. There are 19 examples
+  (`viewer/examples/make.sh`).
 
 ### PbO type with Fe displaced in the plane
 

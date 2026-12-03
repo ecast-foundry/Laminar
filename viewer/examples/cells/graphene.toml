@@ -1,0 +1,7 @@
+# Graphene: a = 2.46 Å; d = 3.35 Å (graphite). Planar layers.
+a = 2.46
+d = 3.35
+z_up = 0
+z_down = 0
+vacuum = 15.0
+lattice = "hexagonal"

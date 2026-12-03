@@ -1,0 +1,13 @@
+# FeSe and FeTe layers (PbO type, square lattice): a = 3.80 Å (between FeSe
+# 3.77 and FeTe 3.82), d = 5.9 Å (illustrative). Se at ±1.47 Å, Te at ±1.75 Å
+# from the Fe plane.
+a = 3.80
+d = 5.9
+z_up = 0
+z_down = 0
+vacuum = 15.0
+lattice = "square"
+
+[heights]
+Se = 1.47
+Te = 1.75

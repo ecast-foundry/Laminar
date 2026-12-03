@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sandwich</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2e0;
+    --accent: #2f6fb5; --fix: #c99400; --flip: #8a5cc2;
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+  body { display: grid; grid-template-columns: 260px 1fr 300px; height: 100vh; }
+  aside { background: var(--panel); overflow-y: auto; padding: 12px 14px; }
+  aside.left { border-right: 1px solid var(--line); }
+  aside.right { border-left: 1px solid var(--line); }
+  h1 { font-size: 17px; margin: 0 0 2px; letter-spacing: .02em; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+       margin: 16px 0 6px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .mono { font-family: ui-monospace, "JetBrains Mono", Menlo, monospace; }
+  label.row { display: flex; align-items: center; gap: 6px; margin: 3px 0; cursor: pointer; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
+  input[type=range] { width: 100%; }
+  input[type=number] { width: 48px; }
+  button, select {
+    font: inherit; border: 1px solid var(--line); background: #fafafa; border-radius: 6px;
+    padding: 4px 8px; cursor: pointer; color: var(--ink);
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+  main { position: relative; overflow: hidden; }
+  #view { position: absolute; inset: 0; }
+  #drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+          flex-direction: column; gap: 10px; color: var(--muted); pointer-events: none; }
+  #drop.over { background: rgba(47, 111, 181, .08); outline: 2px dashed var(--accent); outline-offset: -12px; }
+  #hud { position: absolute; left: 14px; right: 14px; bottom: 12px; pointer-events: none; }
+  #hud .chain { font-size: 15px; background: rgba(255,255,255,.85); display: inline-block;
+                padding: 4px 8px; border-radius: 6px; }
+  #hud .status { margin-top: 6px; background: rgba(255,255,255,.85); display: inline-block;
+                 padding: 3px 8px; border-radius: 6px; min-height: 1.4em; }
+  body.dark #hud .chain, body.dark #hud .status { background: rgba(20,20,24,.8); color: #eee; }
+  .cls { margin: 8px 0 2px; font-size: 11px; color: var(--muted); }
+  .el { display: inline-flex; gap: 5px; align-items: baseline; margin: 2px 2px 0 0; padding: 3px 7px; }
+  .el .sym { color: var(--muted); font-size: 11px; }
+  .el.fix { border-color: var(--fix); box-shadow: inset 0 0 0 1px var(--fix); }
+  .el.flip .lab::after { content: " ↕"; color: var(--flip); }
+  .members { display: flex; flex-direction: column; gap: 2px; }
+  .member { text-align: left; padding: 3px 6px; display: flex; gap: 6px; align-items: baseline; }
+  .member .k { color: var(--muted); width: 2.2em; flex: none; text-align: right; }
+  .member .c { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .member.current { background: #eaf1fa; border-color: var(--accent); }
+  .badge { font-size: 10px; padding: 0 4px; border-radius: 4px; background: #eee; color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.2); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+  .facts dt { color: var(--muted); } .facts dd { margin: 0; }
+  .note { color: var(--muted); font-size: 11.5px; margin-top: 6px; }
+  #rec.on { background: #c33; color: white; border-color: #c33; }
+  .title { display: flex; align-items: baseline; justify-content: space-between; }
+  .langs button { padding: 1px 6px; font-size: 11px; }
+  .langs button.on { background: var(--ink); color: white; border-color: var(--ink); }
+</style>
+</head>
+<body>
+<aside class="left">
+  <div class="title"><h1>Sandwich</h1>
+    <span class="langs"><button data-lang="es">ES</button> <button data-lang="en">EN</button></span></div>
+  <div class="sub" data-i18n="subtitle"></div>
+
+  <h2 data-i18n="file"></h2>
+  <div class="buttons">
+    <button id="open" class="primary" data-i18n="open"></button>
+    <input id="file" type="file" accept=".sandwich,.json" hidden>
+  </div>
+  <select id="examples" style="margin-top:6px;width:100%">
+    <option value="" data-i18n="examples"></option>
+    <optgroup data-i18n-label="gJam">
+      <option value="examples/graphene_AB_bilayer.sandwich" data-i18n="exGrAB"></option>
+      <option value="examples/graphene_ABC_trilayer.sandwich" data-i18n="exGrABC"></option>
+      <option value="examples/hBN_AAprime_bilayer.sandwich" data-i18n="exBnAA"></option>
+      <option value="examples/hBN_chiral_bilayer.sandwich" data-i18n="exBnChiral"></option>
+      <option value="examples/silicene_chiral_bilayer.sandwich" data-i18n="exSi"></option>
+    </optgroup>
+    <optgroup data-i18n-label="gTmd">
+      <option value="examples/MoS2_1H_chiral_bilayer.sandwich" data-i18n="exMoS2chiral"></option>
+      <option value="examples/MoS2_2H_trilayer.sandwich" data-i18n="exMoS2_2H"></option>
+      <option value="examples/MoS2_3R_trilayer.sandwich" data-i18n="exMoS2_3R"></option>
+      <option value="examples/TiS2_1T_chiral_bilayer.sandwich" data-i18n="exTiS2"></option>
+      <option value="examples/MoSSe_Janus_bilayer.sandwich" data-i18n="exJanus1H"></option>
+      <option value="examples/MoSSe_Janus1T_bilayer.sandwich" data-i18n="exJanus1T"></option>
+    </optgroup>
+    <optgroup data-i18n-label="gCp">
+      <option value="examples/Cu_fcc_ABC.sandwich" data-i18n="exCuFcc"></option>
+      <option value="examples/Cu_hcp_ABAB.sandwich" data-i18n="exCuHcp"></option>
+    </optgroup>
+    <optgroup data-i18n-label="gSqRect">
+      <option value="examples/square_diagB_bilayer.sandwich" data-i18n="exSquare"></option>
+      <option value="examples/rect_longB_bilayer.sandwich" data-i18n="exRect"></option>
+    </optgroup>
+    <optgroup data-i18n-label="gPbo">
+      <option value="examples/FeSe_shifted_bilayer.sandwich" data-i18n="exFeSeShift"></option>
+      <option value="examples/FeSe_FeTe_Janus_bilayer.sandwich" data-i18n="exFeSeTe"></option>
+      <option value="examples/FeSe_polar_trilayer.sandwich" data-i18n="exPolar"></option>
+      <option value="examples/FeSe_antipolar_bilayer.sandwich" data-i18n="exAntipolar"></option>
+    </optgroup>
+  </select>
+
+  <h2 data-i18n="material"></h2>
+  <dl class="facts" id="facts"></dl>
+
+  <h2 data-i18n="layers"></h2>
+  <div id="layers"></div>
+  <div class="buttons" style="margin-top:6px">
+    <button id="assemble" data-i18n="assemble"></button>
+    <button id="all-layers" data-i18n="allLayers"></button>
+  </div>
+
+  <div id="displacements" style="display:none">
+    <h2 data-i18n="displacements"></h2>
+    <label class="row"><input id="arrows" type="checkbox" checked> <span data-i18n="arrows"></span></label>
+    <div class="grid2">
+      <span><span data-i18n="exaggerate"></span> <span id="exag-val" class="mono">×1</span></span>
+      <input id="exag" type="range" min="1" max="10" step="1" value="1">
+    </div>
+    <div class="note" data-i18n="ghostNote"></div>
+  </div>
+
+  <h2 data-i18n="view"></h2>
+  <div class="grid2">
+    <span data-i18n="color"></span>
+    <select id="color-by"><option value="species" data-i18n="bySpecies"></option><option value="layer" data-i18n="byLayer"></option></select>
+    <span data-i18n="replicas"></span>
+    <span><input id="nx" type="number" min="1" max="6" value="3"> × <input id="ny" type="number" min="1" max="6" value="3"></span>
+    <span data-i18n="atoms"></span><input id="size" type="range" min="0.25" max="1" step="0.05" value="0.5">
+    <span data-i18n="duration"></span><input id="speed" type="range" min="0.5" max="5" step="0.1" value="2">
+  </div>
+  <div class="buttons" style="margin:4px 0"><button id="repatch" data-i18n="repatch" data-i18n-title="repatchTitle"></button></div>
+  <label class="row"><input id="bonds" type="checkbox" checked> <span data-i18n="bonds"></span></label>
+  <label class="row"><input id="cell" type="checkbox" checked> <span data-i18n="cell"></span></label>
+  <label class="row"><input id="ortho" type="checkbox"> <span data-i18n="ortho"></span></label>
+  <label class="row"><input id="dark" type="checkbox"> <span data-i18n="dark"></span></label>
+  <div class="buttons" style="margin-top:6px">
+    <button data-view="side" data-i18n="side"></button>
+    <button data-view="a">‖ a</button>
+    <button data-view="b">‖ b</button>
+    <button data-view="c">‖ c</button>
+  </div>
+  <div class="legend" id="legend" style="margin-top:8px"></div>
+
+  <h2 data-i18n="export"></h2>
+  <div class="buttons">
+    <button id="png">PNG ×3</button>
+    <button id="rec" data-i18n="record"></button>
+  </div>
+</aside>
+
+<main>
+  <div id="view"></div>
+  <div id="drop"><div style="font-size:15px" data-i18n-html="drop"></div>
+    <div class="mono" style="font-size:12px">laminar chain … -e sandwich --reference-cell CELL &gt; x.sandwich</div></div>
+  <div id="hud"><div class="chain mono" id="chain"></div><br><div class="status" id="status"></div></div>
+</main>
+
+<aside class="right">
+  <h2 style="margin-top:0" data-i18n="group"></h2>
+  <div class="sub" id="group-sub"></div>
+  <div id="elements"></div>
+  <div class="note" data-i18n-html="groupNote"></div>
+
+  <h2 data-i18n="orbit"></h2>
+  <div class="sub" id="orbit-sub"></div>
+  <div class="members" id="members"></div>
+</aside>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

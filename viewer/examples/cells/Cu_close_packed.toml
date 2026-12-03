@@ -1,0 +1,11 @@
+# Close-packed Cu planes: a = 2.556 Å (nearest neighbours), d = a·√(2/3) = 2.087 Å.
+# ABC is fcc Cu; ABAB would be hcp.
+a = 2.556
+d = 2.087
+z_up = 0
+z_down = 0
+vacuum = 12.0
+lattice = "hexagonal"
+
+[species_map]
+X = "Cu"
