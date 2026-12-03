@@ -2,9 +2,6 @@
 //! functions (`sandwich`, `chain`, `orbit`, `compare`, `count`,
 //! `polytypes`, `modules`).
 
-// PyO3 0.22 macros trip this lint on every `PyResult` method.
-#![allow(clippy::useless_conversion)]
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -37,8 +34,8 @@ fn syntax(s: &str) -> PyResult<Syntax> {
 }
 
 /// A `BigUint` as a Python `int` (exact, any size).
-fn big(py: Python<'_>, x: &BigUint) -> PyResult<PyObject> {
-    let int = py.import_bound("builtins")?.getattr("int")?;
+fn big(py: Python<'_>, x: &BigUint) -> PyResult<Py<PyAny>> {
+    let int = py.import("builtins")?.getattr("int")?;
     Ok(int.call1((x.to_string(),))?.unbind())
 }
 
@@ -178,7 +175,7 @@ impl PyInstance {
     /// The number of materials of `n` layers (`method`: burnside or
     /// enumeration). Exact, any size.
     #[pyo3(signature = (n, method="burnside"))]
-    fn count(&self, py: Python<'_>, n: usize, method: &str) -> PyResult<PyObject> {
+    fn count(&self, py: Python<'_>, n: usize, method: &str) -> PyResult<Py<PyAny>> {
         let inst = &self.inner;
         let x = match method {
             "burnside" => match &inst.rule {
@@ -197,10 +194,10 @@ impl PyInstance {
 
     /// Every count of `n` layers: materials, Burnside sum, achiral, chiral
     /// pairs and (without a rule) the orbit types by class of subgroups.
-    fn counts(&self, py: Python<'_>, n: usize) -> PyResult<PyObject> {
+    fn counts(&self, py: Python<'_>, n: usize) -> PyResult<Py<PyAny>> {
         let inst = &self.inner;
         let rs = &inst.rows;
-        let d = PyDict::new_bound(py);
+        let d = PyDict::new(py);
         d.set_item("n", n)?;
         match &inst.rule {
             None => {
@@ -209,7 +206,7 @@ impl PyInstance {
                 d.set_item("achiral", big(py, &achiral(rs, n))?)?;
                 d.set_item("chiral_pairs", big(py, &chiral_pairs(rs, n))?)?;
                 let classes = rs.spec().subgroup_classes();
-                let types = PyDict::new_bound(py);
+                let types = PyDict::new(py);
                 for (c, a) in classes.iter().zip(orbit_types(rs, &classes, n)) {
                     types.set_item(&c.name, big(py, &a)?)?;
                 }
@@ -235,7 +232,7 @@ impl PyInstance {
         k: usize,
         polar: bool,
         syntax: Option<&str>,
-    ) -> PyResult<Vec<PyObject>> {
+    ) -> PyResult<Vec<Py<PyAny>>> {
         if k == 0 {
             return Err(err("k must be >= 1"));
         }
@@ -252,7 +249,7 @@ impl PyInstance {
         let ps = PeriodicSystem::new(&inst.rows, k, kind);
         let mut out = Vec::new();
         for c in ps.polytypes(inst.rule.as_ref()) {
-            let d = PyDict::new_bound(py);
+            let d = PyDict::new(py);
             d.set_item("chain", inst.rows.decode(&c).format(syn).map_err(err)?)?;
             d.set_item("minimal_period", minimal_period(&c))?;
             if inst.id == InstanceId::Cp {
@@ -277,7 +274,7 @@ impl PyInstance {
 
     /// The number of polytypes of period `k`.
     #[pyo3(signature = (k, polar=false))]
-    fn count_polytypes(&self, py: Python<'_>, k: usize, polar: bool) -> PyResult<PyObject> {
+    fn count_polytypes(&self, py: Python<'_>, k: usize, polar: bool) -> PyResult<Py<PyAny>> {
         let kind = if polar {
             PeriodGroup::Cyclic
         } else {
@@ -354,6 +351,14 @@ pub struct PyChain {
 }
 
 impl PyChain {
+    /// The word of a JAM chain.
+    fn jam_word(&self) -> Option<Vec<u8>> {
+        match self.inst.id {
+            InstanceId::Jam(o) => word(&self.inst.rows.decode(&self.c), o),
+            _ => None,
+        }
+    }
+
     fn text(&self, syn: Syntax) -> PyResult<String> {
         self.inst.rows.decode(&self.c).format(syn).map_err(err)
     }
@@ -428,12 +433,12 @@ impl PyChain {
     }
 
     /// The stabilizer: `{order, class, elements, orbit_size, achiral}`.
-    fn stabilizer(&self, py: Python<'_>) -> PyResult<PyObject> {
+    fn stabilizer(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let rs = &self.inst.rows;
         let st = stabilizer(rs, &self.c);
         let classes = rs.spec().subgroup_classes();
         let els = st.elements();
-        let d = PyDict::new_bound(py);
+        let d = PyDict::new(py);
         d.set_item("order", els.len())?;
         d.set_item(
             "class",
@@ -483,23 +488,21 @@ impl PyChain {
     }
 
     /// JAM options: the word (the site of the distinguished token of each
-    /// layer), or None.
+    /// layer), or None. A list of ints: PyO3 would make a `Vec<u8>` bytes.
     #[getter]
-    fn word(&self) -> Option<Vec<u8>> {
-        match self.inst.id {
-            InstanceId::Jam(o) => word(&self.inst.rows.decode(&self.c), o),
-            _ => None,
-        }
+    fn word(&self) -> Option<Vec<u32>> {
+        self.jam_word()
+            .map(|w| w.into_iter().map(u32::from).collect())
     }
     /// JAM options: the class of the word (`PP`, `Pp`, `pP`, `Ap`).
     #[getter]
     fn word_class(&self) -> Option<String> {
-        self.word().map(|w| word_class(&w).to_string())
+        self.jam_word().map(|w| word_class(&w).to_string())
     }
     /// JAM options: the minimal period of the word, if periodic.
     #[getter]
     fn word_period(&self) -> Option<usize> {
-        self.word().and_then(|w| word_period(&w))
+        self.jam_word().and_then(|w| word_period(&w))
     }
 
     /// The structure in a format (`cif`, `poscar`, `xyz`), as a `slab` (the
@@ -548,13 +551,13 @@ impl PyChain {
         py: Python<'_>,
         cell: PyRef<'_, PyReferenceCell>,
         mode: &str,
-    ) -> PyResult<PyObject> {
+    ) -> PyResult<Py<PyAny>> {
         let xyz = self.export(cell, "xyz", mode)?;
-        let string_io = py.import_bound("io")?.getattr("StringIO")?.call1((xyz,))?;
-        let kwargs = PyDict::new_bound(py);
+        let string_io = py.import("io")?.getattr("StringIO")?.call1((xyz,))?;
+        let kwargs = PyDict::new(py);
         kwargs.set_item("format", "extxyz")?;
         let atoms = py
-            .import_bound("ase.io")?
+            .import("ase.io")?
             .getattr("read")?
             .call((string_io,), Some(&kwargs))?;
         Ok(atoms.unbind())
@@ -737,7 +740,7 @@ fn materials(
     count: bool,
     syntax: Option<&str>,
     atoms: Option<Vec<String>>,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     let inst = PyInstance {
         inner: build(option, atoms)?,
     };
@@ -753,7 +756,7 @@ fn materials(
         .iter()
         .map(|c| c.text(syn))
         .collect::<PyResult<Vec<String>>>()?;
-    Ok(texts.into_py(py))
+    Ok(texts.into_pyobject(py)?.into_any().unbind())
 }
 
 /// `chain(text, option, syntax="rows", atoms=None)`.
@@ -791,7 +794,7 @@ fn compare(
     option: &str,
     syntax: &str,
     atoms: Option<Vec<String>>,
-) -> PyResult<PyObject> {
+) -> PyResult<Py<PyAny>> {
     let inst = PyInstance {
         inner: build(option, atoms)?,
     };
@@ -811,7 +814,7 @@ fn compare(
         canonical_keys.insert(raw.clone(), k.clone());
         orbits.entry(k).or_default().push(raw.clone());
     }
-    let d = PyDict::new_bound(py);
+    let d = PyDict::new(py);
     d.set_item("equivalent", orbits.len() == 1)?;
     d.set_item("canonical_keys", canonical_keys)?;
     d.set_item("orbits", orbits)?;
@@ -820,8 +823,8 @@ fn compare(
 
 /// `modules()`: the options, syntaxes and export formats.
 #[pyfunction]
-fn modules(py: Python<'_>) -> PyResult<PyObject> {
-    let d = PyDict::new_bound(py);
+fn modules(py: Python<'_>) -> PyResult<Py<PyAny>> {
+    let d = PyDict::new(py);
     d.set_item(
         "options",
         InstanceId::all()

@@ -22,6 +22,7 @@
 use num_bigint::{BigInt, BigUint};
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
+use crate::adjacency::{mark_adj, orbits_adj, Adjacency};
 use crate::group::Elt;
 use crate::row_system::RowSystem;
 use crate::spec::Spec;
@@ -168,8 +169,33 @@ pub fn orbit_types<S: Spec>(
     classes: &[SubgroupClass],
     n: usize,
 ) -> Vec<BigUint> {
+    solve_types(rs, classes, marks(rs, classes, n), orbits(rs, n))
+}
+
+/// **Orbit types with an adjacency rule** (close packing): the same
+/// system, with the marks counted by walks ([`mark_adj`]).
+pub fn orbit_types_adj<S: Spec>(
+    rs: &RowSystem<S>,
+    rule: &Adjacency,
+    classes: &[SubgroupClass],
+    n: usize,
+) -> Vec<BigUint> {
+    let beta = classes
+        .iter()
+        .map(|c| mark_adj(rs, rule, &c.representative, n))
+        .collect();
+    solve_types(rs, classes, beta, orbits_adj(rs, rule, n))
+}
+
+/// Solves `β = a · M` for the orbit types (the table of marks is
+/// triangular) and checks the solution against `N(n)`.
+fn solve_types<S: Spec>(
+    rs: &RowSystem<S>,
+    classes: &[SubgroupClass],
+    beta: Vec<BigUint>,
+    expected: BigUint,
+) -> Vec<BigUint> {
     let m = table_of_marks(rs.group(), classes);
-    let beta = marks(rs, classes, n);
     let k = classes.len();
     let mut a: Vec<BigInt> = vec![BigInt::zero(); k];
     for j in (0..k).rev() {
@@ -190,8 +216,7 @@ pub fn orbit_types<S: Spec>(
         .collect();
     let total: BigUint = a.iter().sum();
     assert_eq!(
-        total,
-        orbits(rs, n),
+        total, expected,
         "orbit types do not sum to N(n) (please report)"
     );
     a

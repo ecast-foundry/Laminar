@@ -188,6 +188,8 @@ pub enum SpecError {
     NotAHomomorphism(&'static str, String, String),
     /// A naming refers to a set that is not a class or not a subgroup.
     BadNaming(String),
+    /// The elements kept by a restriction are not a subgroup.
+    NotASubgroup(String),
 }
 
 impl fmt::Display for SpecError {
@@ -203,6 +205,7 @@ impl fmt::Display for SpecError {
                 write!(f, "the {what} is not a homomorphism (on {g}, {h})")
             }
             SpecError::BadNaming(s) => write!(f, "invalid naming: {s}"),
+            SpecError::NotASubgroup(s) => write!(f, "not a subgroup: {s}"),
         }
     }
 }
@@ -304,6 +307,34 @@ impl ColumnarSpec {
             subgroup_names: Vec::new(),
             subgroup_cache: OnceLock::new(),
         })
+    }
+
+    /// **The restriction to a subgroup** (Strata's `ColumnarSpec.restrict`):
+    /// the elements `keep` selects, in their order, with the same actions.
+    /// For instance the elements keeping `z` (`G⁺`): a substrate that
+    /// cannot be turned over (`SubstrateStacks.lean`, `bulkSpec`).
+    pub fn restrict(
+        &self,
+        name: impl Into<String>,
+        keep: impl Fn(Elt) -> bool,
+    ) -> Result<Self, SpecError> {
+        let kept: Vec<Elt> = self.group.elements().filter(|&g| keep(g)).collect();
+        let group = FiniteGroup::from_elements(
+            kept.clone(),
+            |a, b| self.group.mul(*a, *b),
+            |a| self.group.label(*a).to_string(),
+        )
+        .map_err(|e| SpecError::NotASubgroup(e.to_string()))?;
+        ColumnarSpec::new(
+            name,
+            self.r,
+            group,
+            kept.iter()
+                .map(|g| self.site_act[g.index()].clone())
+                .collect(),
+            kept.iter().map(|g| self.token_act[g.index()]).collect(),
+            kept.iter().map(|g| self.flips[g.index()]).collect(),
+        )
     }
 
     /// **A flip spec** (Strata's `FlipSpec`): a site group `P` (given by

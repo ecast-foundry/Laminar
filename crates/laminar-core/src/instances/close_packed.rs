@@ -48,6 +48,32 @@ pub fn rule(rs: &RowSystem<ColumnarSpec>) -> Adjacency {
     Adjacency::not_equal(rs)
 }
 
+/// **Close-packed heterostacks** (`Hetero.lean`): one kind of layer per
+/// species, each in the three positions. The kinds are free: the rule
+/// reads positions only ([`hetero_rule`]).
+pub fn hetero_positions(atoms: &[String]) -> RowSystem<ColumnarSpec> {
+    let kinds = atoms
+        .iter()
+        .map(|a| {
+            (
+                a.clone(),
+                vec![vec![Token::fixed(a), Token::Zero, Token::Zero]],
+            )
+        })
+        .collect();
+    RowSystem::with_kinds(Arc::new(cp_spec()), kinds).expect("three positions per kind")
+}
+
+/// The rule of heterostacks: adjacent layers are never in the same
+/// position, whatever their kinds (`*Cu` on `*Ag` at `A` is not allowed,
+/// though the rows differ).
+pub fn hetero_rule(rs: &RowSystem<ColumnarSpec>) -> Adjacency {
+    Adjacency::new(rs, "adjacent positions differ", |x, y| {
+        position(rs, x) != position(rs, y)
+    })
+    .expect("positions are permuted by the group")
+}
+
 /// The position (0, 1, 2 for `A`, `B`, `C`) of a row.
 pub fn position(rs: &RowSystem<ColumnarSpec>, w: u16) -> usize {
     rs.row(w)

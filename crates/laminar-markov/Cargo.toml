@@ -3,7 +3,7 @@ name = "laminar-markov"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "MCMC sampling over JAM orbits (Fase 6)"
+description = "Sampling materials uniformly (MCMC over the orbits X_n / G)"
 
 [dependencies]
 laminar-core.workspace = true

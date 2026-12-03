@@ -273,6 +273,168 @@ fn hetero_polynomial() {
 }
 
 #[test]
+fn hetero_close_packed() {
+    // Open stacks: Strata's cpHetero_open; one kind gives cp_count.
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "cp=Cu",
+        "--kind",
+        "cp=Ag",
+        "-n",
+        "4",
+        "--composition",
+        "2,2",
+        "--json",
+    ]);
+    assert_eq!(j["values"][0]["total"], 36);
+    assert_eq!(
+        j["values"][0]["polynomial"],
+        "3 X0^4 + 8 X0^3 X1 + 14 X0^2 X1^2 + 8 X0 X1^3 + 3 X1^4"
+    );
+    assert_eq!(j["values"][0]["materials"].as_array().unwrap().len(), 14);
+    // Polytypes, Barlow and polar.
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "cp=Cu",
+        "--kind",
+        "cp=Ag",
+        "-n",
+        "6",
+        "--polytypes",
+        "--json",
+    ]);
+    assert_eq!(j["values"][0]["total"], 90);
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "cp=Cu",
+        "--kind",
+        "cp=Ag",
+        "-n",
+        "4",
+        "--polytypes",
+        "--polar",
+        "--composition",
+        "2,2",
+        "--json",
+    ]);
+    assert_eq!(j["values"][0]["materials"].as_array().unwrap().len(), 6);
+    // A close-packed kind names one species; --polytypes is for close packing.
+    for bad in [
+        &["hetero", "--kind", "cp", "--kind", "cp=Ag", "-n", "2"][..],
+        &[
+            "hetero",
+            "--kind",
+            "OneH",
+            "--kind",
+            "Janus1H",
+            "-n",
+            "2",
+            "--polytypes",
+        ],
+    ] {
+        assert!(!laminar().args(bad).output().unwrap().status.success());
+    }
+}
+
+#[test]
+fn hetero_on_a_substrate() {
+    // subFeTePoly_two: 5 p₁² + 2 p₂; bulkPoly_two: 10 p₁².
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "pbo:fese",
+        "--kind",
+        "pbo:fete",
+        "-n",
+        "2",
+        "--substrate",
+        "pbo:fese",
+        "--json",
+    ]);
+    assert_eq!(j["values"][0]["polynomial"], "7 X0^2 + 10 X0 X1 + 7 X1^2");
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "pbo:fese",
+        "--kind",
+        "pbo:fete",
+        "--kind",
+        "pbo:janus",
+        "--kind",
+        "*Fe+Te*Fe-Se",
+        "-n",
+        "2",
+        "--substrate",
+        "pbo:fese",
+        "--bulk-substrate",
+        "--json",
+    ]);
+    assert_eq!(j["group_order"], 32);
+    assert_eq!(j["values"][0]["total"], 160);
+    // The materials listed are the stacks up to the stabilizer.
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "pbo:fese",
+        "--kind",
+        "pbo:fete",
+        "-n",
+        "2",
+        "--substrate",
+        "pbo:fese",
+        "--composition",
+        "1,1",
+        "--json",
+    ]);
+    assert_eq!(j["values"][0]["materials"].as_array().unwrap().len(), 10);
+}
+
+#[test]
+fn hetero_reads_one_chain() {
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "cp=Cu",
+        "--kind",
+        "cp=Ag",
+        "-n",
+        "3",
+        "--chain",
+        "*Cu+0+0/+0*Ag+0/*Cu+0+0",
+        "--json",
+    ]);
+    assert_eq!(j["composition"], serde_json::json!([2, 1]));
+    assert_eq!(j["orbit_size"], 6);
+    assert_eq!(j["achiral"], true);
+    // A row in two kinds: the kind word decides.
+    let j = json(&[
+        "hetero",
+        "--kind",
+        "+0*X+0",
+        "--kind",
+        "*X+0+0",
+        "-n",
+        "2",
+        "--chain",
+        "*X+0+0/+0*X+0",
+        "--kind-word",
+        "1,0",
+        "--json",
+    ]);
+    assert_eq!(j["kind_word"], serde_json::json!(["*X+0+0", "+0*X+0"]));
+    // The close-packed rule is checked.
+    let out = laminar()
+        .args(["hetero", "--kind", "cp=Cu", "--kind", "cp=Ag", "-n", "2"])
+        .args(["--chain", "*Cu+0+0/*Ag+0+0"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+}
+
+#[test]
 fn hetero_exports_one_composition() {
     use std::io::Write;
     // The Janus sulfur is named S2: its own height, species S.
@@ -462,4 +624,40 @@ fn sandwich_files_hold_the_material() {
         .output()
         .unwrap();
     assert!(!out.status.success());
+}
+
+#[test]
+fn sample_draws_canonical_materials() {
+    let j = json(&[
+        "sample",
+        "-o",
+        "OneH",
+        "-n",
+        "3",
+        "--steps",
+        "40000",
+        "--thin",
+        "4",
+        "--seed",
+        "1",
+        "--histogram",
+        "--json",
+    ]);
+    // All 21 materials of three layers, each a canonical chain.
+    assert_eq!(j["histogram"].as_object().unwrap().len(), 21);
+    let total: u64 = j["histogram"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|v| v.as_u64().unwrap())
+        .sum();
+    assert_eq!(total, 10_000);
+    // The same seed gives the same samples.
+    let a = json(&[
+        "sample", "-o", "cp", "-n", "8", "--steps", "500", "--seed", "9", "--json",
+    ]);
+    let b = json(&[
+        "sample", "-o", "cp", "-n", "8", "--steps", "500", "--seed", "9", "--json",
+    ]);
+    assert_eq!(a["samples"], b["samples"]);
 }

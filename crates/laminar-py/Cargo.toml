@@ -18,6 +18,6 @@ laminar-core.workspace = true
 laminar-io.workspace = true
 
 [dependencies.pyo3]
-version = "0.22"
+version = "0.30"
 optional = true
 features = ["extension-module"]

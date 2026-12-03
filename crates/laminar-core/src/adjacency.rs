@@ -27,6 +27,7 @@ use num_traits::{One, Zero};
 use crate::group::Elt;
 use crate::row_system::RowSystem;
 use crate::spec::Spec;
+use crate::subgroups::Subgroup;
 
 /// A rule between adjacent rows, invariant under `G`.
 #[derive(Clone, Debug)]
@@ -187,6 +188,58 @@ pub fn fixed_count_adj<S: Spec>(rs: &RowSystem<S>, rule: &Adjacency, g: Elt, n: 
         }
         total
     }
+}
+
+/// **The mark `β(H)` with a rule**: the chains of `n` layers satisfying
+/// the rule and fixed by every element of `H` (walks). With
+/// `H₀ = H ∩ G⁺`, the rows of such a chain are fixed by `H₀`. If `H`
+/// keeps the layers, these are the walks in `Fix(H)`. Otherwise take a
+/// flip `g ∈ H`. The lower half is a walk in `Fix(H₀)` and determines the
+/// upper one (`c[n−1−i] = g c[i]`). The middle row is fixed by all of `H`
+/// (odd `n`), or the junction `A(x, g x)` holds (even `n`), as in
+/// [`fixed_count_adj`]. With `H = ⟨g⟩` this is `|Fix(g)|`.
+pub fn mark_adj<S: Spec>(rs: &RowSystem<S>, rule: &Adjacency, h: &Subgroup, n: usize) -> BigUint {
+    if n == 0 {
+        return BigUint::one();
+    }
+    let els = h.elements();
+    let fixed_by = |ks: &[Elt]| -> Vec<u16> {
+        (0..rs.q() as u16)
+            .filter(|&i| ks.iter().all(|&g| rs.act(g, i) == i))
+            .collect()
+    };
+    let keep: Vec<Elt> = els.iter().copied().filter(|&g| !rs.flips(g)).collect();
+    let Some(&g) = els.iter().find(|&&g| rs.flips(g)) else {
+        let rows = fixed_by(&els);
+        let mut v = vec![BigUint::one(); rows.len()];
+        for _ in 1..n {
+            v = step(rule, &rows, &v);
+        }
+        return v.into_iter().sum();
+    };
+    let half = fixed_by(&keep);
+    let mid = fixed_by(&els);
+    let m = n / 2;
+    if m == 0 {
+        return BigUint::from(mid.len());
+    }
+    let mut v = vec![BigUint::one(); half.len()];
+    for _ in 1..m {
+        v = step(rule, &half, &v);
+    }
+    let mut total = BigUint::zero();
+    for (&x, vx) in half.iter().zip(&v) {
+        let gx = rs.act(g, x);
+        let ways = if n.is_multiple_of(2) {
+            usize::from(rule.allows(x, gx))
+        } else {
+            mid.iter()
+                .filter(|&&y| rule.allows(x, y) && rule.allows(y, gx))
+                .count()
+        };
+        total += vx * BigUint::from(ways);
+    }
+    total
 }
 
 /// **Burnside for constrained chains** (`burnside_adj`):

@@ -11,6 +11,7 @@ mod materials;
 mod modules;
 mod orbit;
 mod polytypes;
+mod sample;
 
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
@@ -52,6 +53,8 @@ enum Commands {
     Polytypes(polytypes::PolytypesArgs),
     /// Heterostacks: several kinds of layer, counted by composition.
     Hetero(hetero::HeteroArgs),
+    /// Materials drawn uniformly at random (MCMC), for large n.
+    Sample(sample::SampleArgs),
     /// The options, syntaxes and export formats.
     Modules(modules::ModulesArgs),
 }
@@ -78,6 +81,7 @@ fn main() -> ExitCode {
         Commands::Group(args) => group::run(args, &cfg),
         Commands::Polytypes(args) => polytypes::run(args, &cfg),
         Commands::Hetero(args) => hetero::run(args, &cfg),
+        Commands::Sample(args) => sample::run(args, &cfg),
         Commands::Modules(args) => modules::run(args),
     };
     match result {
