@@ -252,7 +252,32 @@ full orbit space.
 
 ## 8. Diagnostics
 
-The sampler reports (per run):
+**Implemented (2026-12-03)** in `laminar_markov::diagnostics`, as follows;
+the table after it is the original plan, kept for the record.
+
+- `chains` independent chains (default 4 in the CLI), in parallel, from
+  random starts.
+- Observables invariant under `G` (a draw is a material): `|Stab|`; the
+  indicator of each orbit type `Uᵢ`; the fraction of layers in each row
+  orbit (when there are several); the fraction of rows equal to the row
+  one and two layers up. The word classes (PP, Pp, …) of the plan are
+  specific to JAM and are not used.
+- For each: mean, split R̂ and ESS (Vehtari, Gelman, Simpson, Carpenter,
+  Bürkner 2021, without rank normalization), the ESS by Geyer's initial
+  positive and monotone sequence of the multi-chain autocorrelation.
+- **Orbit types against the exact counts.** The fraction of draws of type
+  `Uᵢ` must be `aᵢ / N(n)`, with `aᵢ` from `counting::orbit_types` (or
+  `orbit_types_adj`), i.e. Strata's values. This replaces checks 1, 2 and 5
+  of §9 for every `n`, without enumeration. `z` uses the ESS of the
+  indicator; the warning uses a two-sided p-value (normal, or Poisson for
+  rare types).
+- Warnings: R̂ > 1.01; ESS < 100 per chain; p < 1e-4 for an orbit type;
+  every observable constant; acceptance < 1% in a chain. The acceptance
+  range [0.2, 0.5] below is a heuristic for continuous targets; here the
+  acceptance is often near 1 (most materials have a trivial stabilizer),
+  and it is reported, not judged.
+
+The original plan:
 
 | Metric | Definition | Healthy range |
 |---|---|---|
@@ -441,9 +466,9 @@ block if `--diagnostics`.
 ## 12. Open questions
 
 - **Q1:** Should the target be uniform, or Boltzmann π(x) ∝ |Stab(x)| · exp(-βE(x))? For v0.1, uniform. For v0.2, add a `beta` parameter and an `energy: Option<fn(&JamChain) -> f64>` hook.
-- **Q2:** Should we report the effective sample size (ESS) instead of / alongside the acceptance rate? Yes; ESS is more informative. Implementation: compute via autocorrelation (Geyer's initial positive sequence).
+- **Q2:** Should we report the effective sample size (ESS) instead of / alongside the acceptance rate? Yes; ESS is more informative. Implementation: compute via autocorrelation (Geyer's initial positive sequence). **Done** (§8).
 - **Q3:** Should the fallback be a mixture with the mutation/swap, or a separate "restart" (always accept a fresh sample every T steps)? Mixture is statistically cleaner (uniform stationary preserved); restart is simpler but wastes samples. For v0.1, mixture.
-- **Q4:** Should the chain be parallelized (multiple independent chains in threads) or serial? Parallel chains (e.g., 4 chains × N/4 steps each) are ideal for diagnostics (Gelman-Rubin R̂). For v0.1, single chain; v0.2, `--chains N`.
+- **Q4:** Should the chain be parallelized (multiple independent chains in threads) or serial? Parallel chains (e.g., 4 chains × N/4 steps each) are ideal for diagnostics (Gelman-Rubin R̂). For v0.1, single chain; v0.2, `--chains N`. **Done** (§8): `--chains`, default 4, with split R̂.
 
 ---
 

@@ -142,7 +142,29 @@ Strata: `Framework/AdjacencyKinds.lean`, `Instances/ClosePacked/Hetero.lean`,
   materials. `tests/uniform.rs` checks the frequencies; it fails without
   the Metropolis–Hastings correction.
 - `laminar sample -o OPT -n N [--steps --burn-in --thin --eps --seed
-  --histogram --json]`.
+  --chains --diagnostics --histogram --json]`.
+- **Diagnostics** (`laminar_markov::diagnostics`, §8 of the design):
+  - several chains (`SampleConfig::chains`, CLI `--chains`, default 4)
+    run in parallel from independent random starts; chain 0 keeps the
+    seed, so one chain gives the samples it gave before;
+  - split R̂ and ESS over all chains (Vehtari et al. 2021, without rank
+    normalization; Geyer's initial positive and monotone sequence) for
+    observables invariant under `G`: `|Stab|`, the orbit type, the rows by
+    row orbit, rows equal at distance 1 and 2 (the `h` fraction in close
+    packing);
+  - **orbit types against the exact counts:** sampling is uniform, so the
+    fraction of draws of type `Uᵢ` must be `aᵢ / N(n)`
+    (`counting::orbit_types`, Strata's values). Each type gets `z` and a
+    two-sided p-value (Poisson for rare types). Exact for every `n`,
+    without enumerating; a sampler uniform over chains instead of
+    materials fails it (`tests/diagnostics.rs`, against `strata-jam.json`
+    for PL n = 10, 1H n = 8, close packing n = 12);
+  - warnings (R̂ > 1.01, ESS < 100 per chain, p < 1e-4, every observable
+    constant, acceptance < 1%) are printed on every run; the report with
+    `--diagnostics` (stderr, or in the JSON).
+- **Changed:** `--steps` is per chain, and its default is 100 000 (with
+  `--thin 100`, 1000 draws per chain, 4000 samples): at 100 draws per
+  chain the ESS sat at the threshold. About 0.1 s for n = 12–24.
 
 ### Benchmarks v0.2
 

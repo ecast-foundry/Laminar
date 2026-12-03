@@ -90,7 +90,8 @@ laminar hetero --kind cp=Cu --kind cp=Ag -n 1..8 --polytypes   # close-packed po
 laminar hetero --kind pbo:fese --kind pbo:fete -n 1..4 --substrate pbo:fese
 laminar hetero --kind OneH=Mo,S --kind Janus1H=W,S,Se --chain "+0*Mo(+S-S)/+0*W(+S-Se)"
 laminar count -o cp -n 1..10 --types                     # orbit types with the rule
-laminar sample -o BBU -n 30 --steps 100000 --seed 1      # uniform samples, n too large to list
+laminar sample -o BBU -n 30 --seed 1 --diagnostics      # uniform samples, n too large to list;
+                                                         # 4 chains, R̂, ESS, orbit types vs exact
 
 # Every material of n layers as a structure file (slabs: open stacks with vacuum)
 laminar materials -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
@@ -193,8 +194,8 @@ cd crates/laminar-py && source .venv/bin/activate && maturin develop --release &
 | stage | description | state |
 |---|---|---|
 | Strata blueprint 1–7 | vocabulary, generic core, profiles, other cells, adjacency, polytypes, kinds | done (square/rectangle data pending in Strata's export) |
-| sampling | Markov chains over the orbit space | planned |
-| `sample` CLI | with diagnostics | planned |
+| sampling | Markov chains over the orbit space | done |
+| `sample` CLI | with diagnostics (R̂, ESS, orbit types against the exact counts) | done |
 | DFT case study | | planned |
 | release | software paper, crates.io, PyPI | planned |
 

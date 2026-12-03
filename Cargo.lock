@@ -480,7 +480,9 @@ name = "laminar-markov"
 version = "0.2.0-dev"
 dependencies = [
  "laminar-core",
+ "num-traits",
  "rand",
+ "serde_json",
 ]
 
 [[package]]

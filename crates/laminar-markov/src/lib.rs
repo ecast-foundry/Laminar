@@ -16,6 +16,14 @@
 //! A proposal breaking the rule is rejected. Metropolis–Hastings accepts
 //! `y` with probability `min(1, |Stab(y)| / |Stab(x)|)`. Each sample is the
 //! canonical form `κ(x)` of the state.
+//!
+//! Several chains run in parallel from independent random starts, and the
+//! run is checked by [`diagnostics`]: split R̂, effective sample size, and
+//! the orbit types drawn against their exact frequencies.
+
+pub mod diagnostics;
+
+pub use diagnostics::Diagnostics;
 
 use laminar_core::adjacency::Adjacency;
 use laminar_core::canonical::{kappa, stabilizer};
@@ -28,16 +36,19 @@ use rand::{Rng, SeedableRng};
 pub struct SampleConfig {
     /// Layers.
     pub n: usize,
-    /// Steps recorded (after the burn-in).
+    /// Steps of each chain after its burn-in.
     pub steps: usize,
-    /// Steps discarded first.
+    /// Steps each chain discards first.
     pub burn_in: usize,
     /// Record one state every `thin` steps (`≥ 1`).
     pub thin: usize,
     /// Probability of the independent proposal.
     pub eps: f64,
-    /// The seed of the generator.
+    /// The seed of the generator (chain `i` uses a seed derived from it;
+    /// chain 0 uses it as it is).
     pub seed: u64,
+    /// Independent chains, run in parallel (`≥ 1`).
+    pub chains: usize,
 }
 
 impl Default for SampleConfig {
@@ -49,6 +60,7 @@ impl Default for SampleConfig {
             thin: 1,
             eps: 0.01,
             seed: 0,
+            chains: 1,
         }
     }
 }
@@ -56,10 +68,13 @@ impl Default for SampleConfig {
 /// What the sampling gives.
 #[derive(Clone, Debug)]
 pub struct SampleResult {
-    /// The canonical forms of the states recorded.
+    /// The canonical forms of the states recorded: those of chain 0, then
+    /// those of chain 1, …
     pub samples: Vec<RowChain>,
-    /// The fraction of proposals accepted.
+    /// The fraction of proposals accepted, over all chains.
     pub acceptance: f64,
+    /// R̂, ESS and the orbit types against their exact frequencies.
+    pub diagnostics: Diagnostics,
 }
 
 /// Why sampling cannot start.
@@ -223,17 +238,20 @@ fn start<S: Spec>(
     None
 }
 
-/// **Samples materials uniformly**: `steps / thin` canonical forms after a
-/// burn-in.
-pub fn sample<S: Spec>(
+/// The seed of chain `i`.
+fn chain_seed(seed: u64, i: usize) -> u64 {
+    seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+}
+
+/// One chain: its `steps / thin` canonical forms after the burn-in, and its
+/// acceptance rate.
+fn run_chain<S: Spec>(
     rs: &RowSystem<S>,
     rule: Option<&Adjacency>,
     config: &SampleConfig,
-) -> Result<SampleResult, SampleError> {
-    if config.thin == 0 {
-        return Err(SampleError::BadConfig("thin must be at least 1".into()));
-    }
-    let mut chain = MarkovChain::new(rs, rule, config.n, config.eps, config.seed)?;
+    seed: u64,
+) -> Result<(Vec<RowChain>, f64), SampleError> {
+    let mut chain = MarkovChain::new(rs, rule, config.n, config.eps, seed)?;
     for _ in 0..config.burn_in {
         chain.step();
     }
@@ -244,8 +262,44 @@ pub fn sample<S: Spec>(
             samples.push(chain.canonical());
         }
     }
+    Ok((samples, chain.acceptance()))
+}
+
+/// **Samples materials uniformly**: `chains` chains in parallel, each
+/// giving `steps / thin` canonical forms after its burn-in, with their
+/// [`Diagnostics`].
+pub fn sample<S: Spec>(
+    rs: &RowSystem<S>,
+    rule: Option<&Adjacency>,
+    config: &SampleConfig,
+) -> Result<SampleResult, SampleError> {
+    if config.thin == 0 {
+        return Err(SampleError::BadConfig("thin must be at least 1".into()));
+    }
+    if config.chains == 0 {
+        return Err(SampleError::BadConfig("chains must be at least 1".into()));
+    }
+    let runs: Vec<Result<(Vec<RowChain>, f64), SampleError>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..config.chains)
+            .map(|i| scope.spawn(move || run_chain(rs, rule, config, chain_seed(config.seed, i))))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("a sampling thread panicked"))
+            .collect()
+    });
+    let mut chains = Vec::with_capacity(config.chains);
+    let mut acceptance = Vec::with_capacity(config.chains);
+    for r in runs {
+        let (s, a) = r?;
+        chains.push(s);
+        acceptance.push(a);
+    }
+    let overall = acceptance.iter().sum::<f64>() / acceptance.len() as f64;
+    let diagnostics = diagnostics::diagnose(rs, rule, config.n, &chains, acceptance);
     Ok(SampleResult {
-        samples,
-        acceptance: chain.acceptance(),
+        samples: chains.into_iter().flatten().collect(),
+        acceptance: overall,
+        diagnostics,
     })
 }

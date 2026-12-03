@@ -19,6 +19,7 @@ fn check<S: Spec>(rs: &RowSystem<S>, rule: Option<&laminar_core::adjacency::Adja
         thin: 1,
         eps: 0.05,
         seed: 7,
+        chains: 1,
     };
     let result = sample(rs, rule, &config).unwrap();
     let mut seen: HashMap<Vec<u16>, usize> = HashMap::new();
