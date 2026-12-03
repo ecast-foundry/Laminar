@@ -1,0 +1,26 @@
+# Reference cell for Janus MoSSe (1H phase, hexagonal lattice).
+#
+#   laminar sandwich -o Janus1H -n 3 -e cif --output out/ --reference-cell examples/MoSSe_Janus1H.toml
+#
+# S and Se sit at different heights above and below the Mo plane, so each
+# has its own height h in [heights]: the atom goes at +h above the plane
+# and at -h below it. Turning the stack over sends (+S-Se) to (+Se-S); with
+# these heights that is a rigid motion of the exported structure (V7).
+# Values: a ≈ 3.22 Å, Mo–S 1.56 Å and Mo–Se 1.67 Å out of the plane;
+# d = 6.45 Å is a placeholder spacing, to be fitted per material.
+
+a = 3.22
+d = 6.45
+z_up = 0
+z_down = 0
+vacuum = 15.0
+lattice = "hexagonal"
+
+[heights]
+k = 1.56
+l = 1.67
+
+[species_map]
+j = "Mo"
+k = "S"
+l = "Se"

@@ -1,5 +1,6 @@
 //! `polytypes`: periodic chains (period `k`), up to the symmetries of the
-//! period and of the layers.
+//! period and of the layers. Exported as bulk by default: a polytype is a
+//! periodic crystal, one period per cell.
 
 use clap::Args;
 use serde::Serialize;
@@ -8,9 +9,13 @@ use laminar_core::instances::close_packed::hagg_symbol;
 use laminar_core::periodic::{minimal_period, PeriodGroup, PeriodicSystem};
 use laminar_core::{InstanceId, Syntax};
 
-use crate::common::{metadata, parse_range, write_chain, InstanceArgs, Metadata, Result};
+use crate::common::{
+    file_stem, metadata, parse_range, structure, write_chain, write_file, ExportArgs, InstanceArgs,
+    Metadata, Result, Target,
+};
 use crate::config::Config;
 use crate::sandwich::json_count;
+use laminar_io::Mode;
 
 #[derive(Args, Debug)]
 pub struct PolytypesArgs {
@@ -38,11 +43,16 @@ pub struct PolytypesArgs {
     /// Emit JSON.
     #[arg(long)]
     pub json: bool,
+
+    #[command(flatten)]
+    pub export: ExportArgs,
 }
 
 #[derive(Serialize)]
 struct Polytype {
     chain: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
     minimal_period: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     hagg: Option<String>,
@@ -84,6 +94,24 @@ pub fn run(args: PolytypesArgs, cfg: &Config) -> Result<()> {
         PeriodGroup::Dihedral
     };
     let rule = inst.rule.as_ref();
+    // Structures: one file per polytype, bulk unless --slab.
+    let export = match args.export.target(cfg, None)? {
+        None => None,
+        Some(Target::Structure(format)) => {
+            if args.count {
+                return Err("-e with --count: there are no polytypes to write".into());
+            }
+            let what = format.extension();
+            let dir = args.export.output_dir(cfg, what)?;
+            let cell = args.export.reference_cell(cfg, what)?;
+            Some((format, dir, cell, args.export.mode(Mode::Bulk)))
+        }
+        Some(_) => {
+            return Err("polytypes exports structures only: -e cif, poscar or xyz".into());
+        }
+    };
+    let name = inst.id.name();
+    let mut written = 0;
     let mut periods = Vec::new();
     for k in parse_range(&args.period)? {
         let ps = PeriodicSystem::new(&inst.rows, k, kind);
@@ -97,8 +125,25 @@ pub fn run(args: PolytypesArgs, cfg: &Config) -> Result<()> {
                 if args.primitive && d != k {
                     continue;
                 }
+                let file = match &export {
+                    Some((format, dir, cell, mode)) => {
+                        let what = format.extension();
+                        let rows = write_chain(&inst, &c, Syntax::Rows)?;
+                        let title = format!("{name} polytype k={k} {rows}");
+                        let s = structure(&inst, cell, &c, *mode, *format, &title)?;
+                        let path = dir.join(format!(
+                            "{}_k{k:02}_{:04}.{what}",
+                            file_stem(&name),
+                            list.len()
+                        ));
+                        written += 1;
+                        Some(write_file(&path, &s)?)
+                    }
+                    None => None,
+                };
                 list.push(Polytype {
                     chain: write_chain(&inst, &c, syntax)?,
+                    file,
                     minimal_period: d,
                     hagg: (inst.id == InstanceId::Cp).then(|| hagg_symbol(&inst.rows, &c)),
                     abc: if inst.id == InstanceId::Cp {
@@ -123,6 +168,14 @@ pub fn run(args: PolytypesArgs, cfg: &Config) -> Result<()> {
             count: json_count(&count),
             polytypes,
         });
+    }
+    if let Some((format, dir, _, mode)) = &export {
+        eprintln!(
+            "[laminar] wrote {written} {} files ({}) to {}",
+            format.extension(),
+            mode.name(),
+            dir.display()
+        );
     }
     let group = if args.polar {
         "C_k × G⁺"

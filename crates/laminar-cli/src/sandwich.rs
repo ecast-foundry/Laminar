@@ -13,6 +13,7 @@ use crate::common::{
     InstanceArgs, Metadata, Result, StabilizerInfo, Target,
 };
 use crate::config::Config;
+use laminar_io::Mode;
 
 /// How to count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -241,10 +242,11 @@ pub fn run(args: SandwichArgs, cfg: &Config) -> Result<()> {
             let what = format.extension();
             let dir = args.export.output_dir(cfg, what)?;
             let cell = args.export.reference_cell(cfg, what)?;
+            let mode = args.export.mode(Mode::Slab);
             let mut files = Vec::with_capacity(chains.len());
             for (i, (c, t)) in chains.iter().zip(&texts).enumerate() {
                 let title = format!("{name} n={n} #{i} {t}");
-                let s = structure(&inst, &cell, c, format, &title)?;
+                let s = structure(&inst, &cell, c, mode, format, &title)?;
                 files.push(write_file(
                     &dir.join(format!("material_{i:06}.{what}")),
                     &s,

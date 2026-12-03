@@ -10,19 +10,24 @@
 //!   (an integer matrix keeping the metric, found by search, not written by
 //!   hand) followed by a translation `t`, such that site `j` goes to site
 //!   `s_g(j)` modulo the lattice (Strata's `siteAct`);
-//! - vertically, `z ↦ 1 − z` when `g` flips the stack, `z` otherwise;
+//! - vertically, `z ↦ 1 − z` when `g` flips the stack, `z` otherwise, for
+//!   both a slab (open stack, with vacuum) and bulk (period `n`);
 //! - the atoms of `g · c` must be the images of the atoms of `c`, species
 //!   included (Strata's `tokenAct` on the heights: `+a` in the plane for a
 //!   planar spec, `+a ↔ −a` for a buckled one).
 //!
 //! So the site positions realize `D₄` and `D₂` (notes §9), the placement of
-//! `+a` follows the token action (§8), and the heights are mirror images.
+//! `+a` follows the token action (§8), and the heights are mirror images
+//! (V7, or each atom at `±h` of its own, as S and Se of a Janus layer).
 
 use std::collections::HashMap;
 
 use laminar_core::canonical::act;
 use laminar_core::{Chain, ColumnarSpec, InstanceId, RowSystem, Spec, Token};
-use laminar_io::{placement_of, Lattice, Placement, ReferenceCell};
+use laminar_io::{
+    placement_of, Lattice, Mode, Placement, ReferenceCell, ReferenceCellError, Spacing,
+    DEFAULT_VACUUM,
+};
 
 const A: f64 = 3.0;
 const B_RECT: f64 = 4.1;
@@ -145,7 +150,20 @@ fn atom_names(rs: &RowSystem<ColumnarSpec>) -> Vec<String> {
     names
 }
 
-fn cell(id: &InstanceId, rs: &RowSystem<ColumnarSpec>, z_up: f64, z_down: f64) -> ReferenceCell {
+/// Heights: `z_up`, `z_down` for every atom, then the atoms with their own.
+struct Heights<'a> {
+    z_up: f64,
+    z_down: f64,
+    own: &'a [(&'a str, f64)],
+}
+
+const MIRROR: Heights = Heights {
+    z_up: 1.2,
+    z_down: -1.2,
+    own: &[],
+};
+
+fn cell(id: &InstanceId, rs: &RowSystem<ColumnarSpec>, h: &Heights) -> ReferenceCell {
     // A distinct species for each atom name, so that no two are confused.
     let species_map: HashMap<String, String> = atom_names(rs)
         .into_iter()
@@ -153,9 +171,11 @@ fn cell(id: &InstanceId, rs: &RowSystem<ColumnarSpec>, z_up: f64, z_down: f64) -
         .collect();
     ReferenceCell {
         a: A,
-        c: 20.0,
-        z_up,
-        z_down,
+        spacing: Spacing::Uniform(6.5),
+        z_up: h.z_up,
+        z_down: h.z_down,
+        heights: h.own.iter().map(|&(a, x)| (a.to_string(), x)).collect(),
+        vacuum: DEFAULT_VACUUM,
         species_map,
         lattice: lattice_of(id),
     }
@@ -177,14 +197,14 @@ fn small_chains(q: usize) -> Vec<Vec<u16>> {
 }
 
 /// The elements `g` (labels) whose isometry does not carry the atoms of `c`
-/// onto those of `g · c`, for some small chain `c`.
-fn failures(id: &InstanceId, z_up: f64, z_down: f64) -> Vec<String> {
+/// onto those of `g · c`, for some small chain `c`, in a mode.
+fn failures(id: &InstanceId, h: &Heights, mode: Mode) -> Vec<String> {
     let inst = id.build(None).expect("an instance");
     let rs = &inst.rows;
     let spec = rs.spec();
     let lat = lattice_of(id);
     let ops = point_ops(metric(&lat));
-    let cell = cell(id, rs, z_up, z_down);
+    let cell = cell(id, rs, h);
     let placement = placement_of(spec);
     let mut bad = Vec::new();
     for g in spec.group().elements() {
@@ -195,16 +215,19 @@ fn failures(id: &InstanceId, z_up: f64, z_down: f64) -> Vec<String> {
         };
         let flips = spec.flips(g);
         for c in small_chains(rs.q()) {
-            let before = cell.atoms(&chain(rs, &c), placement).expect("valid atoms");
-            let after = cell
-                .atoms(&chain(rs, &act(rs, g, &c)), placement)
+            let before = cell
+                .structure(&chain(rs, &c), placement, mode)
                 .expect("valid atoms");
-            let moved = before.into_iter().map(|a| {
+            let after = cell
+                .structure(&chain(rs, &act(rs, g, &c)), placement, mode)
+                .expect("valid atoms");
+            assert_eq!(before.lengths, after.lengths, "the same cell");
+            let moved = before.atoms.into_iter().map(|a| {
                 let (x, y) = apply(&m, (a.frac[0], a.frac[1]));
                 let z = if flips { 1.0 - a.frac[2] } else { a.frac[2] };
                 (a.species, [x + t.0, y + t.1, z])
             });
-            if key(moved) != key(after.into_iter().map(|a| (a.species, a.frac))) {
+            if key(moved) != key(after.atoms.into_iter().map(|a| (a.species, a.frac))) {
                 bad.push(format!("{label}: chain {c:?}"));
                 break;
             }
@@ -216,8 +239,10 @@ fn failures(id: &InstanceId, z_up: f64, z_down: f64) -> Vec<String> {
 #[test]
 fn every_symmetry_is_a_rigid_motion_of_the_export() {
     for id in InstanceId::all() {
-        let bad = failures(&id, 1.2, -1.2);
-        assert!(bad.is_empty(), "{}: {:?}", id.name(), bad);
+        for mode in [Mode::Slab, Mode::Bulk] {
+            let bad = failures(&id, &MIRROR, mode);
+            assert!(bad.is_empty(), "{} ({mode:?}): {:?}", id.name(), bad);
+        }
     }
 }
 
@@ -251,14 +276,35 @@ fn site_positions_realize_the_site_group() {
 
 /// The flip identifies `+a` with `−a`: with heights that are not mirror
 /// images (`z_down ≠ −z_up`), the export of a buckled chain and that of its
-/// flip are different structures, although they are the same material. The
-/// validations of the reference cell do not catch this yet (V2a only checks
-/// pairs `(+a−a)`).
+/// flip would be different structures, although they are the same material.
+/// V7 rejects them; a Janus layer gives each atom its own height, `±h`.
 #[test]
-fn asymmetric_heights_break_the_flip() {
-    let id = InstanceId::parse("BU").unwrap();
-    assert!(placement_of(id.build(None).unwrap().rows.spec()) == Placement::Signed);
-    assert!(failures(&id, 1.2, -1.2).is_empty());
-    let bad = failures(&id, 1.2, -0.8);
-    assert!(!bad.is_empty());
+fn heights_are_mirror_images() {
+    let bu = InstanceId::parse("BU").unwrap();
+    let inst = bu.build(None).unwrap();
+    assert!(placement_of(inst.rows.spec()) == Placement::Signed);
+    let asymmetric = Heights {
+        z_up: 1.2,
+        z_down: -0.8,
+        own: &[],
+    };
+    let c = chain(&inst.rows, &[0, 1]);
+    let err = cell(&bu, &inst.rows, &asymmetric)
+        .structure(&c, Placement::Signed, Mode::Slab)
+        .unwrap_err();
+    assert!(matches!(err, ReferenceCellError::V7 { .. }));
+
+    // Janus: S-like k at ±1.56, Se-like l at ±1.67.
+    let janus = Heights {
+        z_up: 0.0,
+        z_down: 0.0,
+        own: &[("k", 1.56), ("l", 1.67)],
+    };
+    for name in ["Janus1H", "Janus1T"] {
+        let id = InstanceId::parse(name).unwrap();
+        for mode in [Mode::Slab, Mode::Bulk] {
+            let bad = failures(&id, &janus, mode);
+            assert!(bad.is_empty(), "{name} ({mode:?}): {bad:?}");
+        }
+    }
 }

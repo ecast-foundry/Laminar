@@ -72,7 +72,7 @@ fn chain_exports_one_structure() {
     let mut cell = tempfile::NamedTempFile::new().unwrap();
     writeln!(
         cell,
-        "a = 3.16\nc = 12.30\nz_up = 1.56\nz_down = -1.56\n[species_map]\nj = \"Mo\"\nk = \"S\""
+        "a = 3.16\nd = 6.15\nz_up = 1.56\nz_down = -1.56\n[species_map]\nj = \"Mo\"\nk = \"S\""
     )
     .unwrap();
     let out = laminar()
@@ -92,6 +92,74 @@ fn chain_exports_one_structure() {
     let cif = String::from_utf8(out.stdout).unwrap();
     assert_eq!(cif.lines().filter(|l| l.starts_with("Mo")).count(), 2);
     assert_eq!(cif.lines().filter(|l| l.starts_with("S")).count(), 4);
+    // An open stack: a slab (6.15 + 2·1.56 Å of atoms, 15 Å of vacuum).
+    assert!(cif.contains("# slab of 2 layers"));
+    assert!(cif.contains("_cell_length_c     24.2700"));
+
+    // --bulk: the periodic crystal of period 2, with a warning.
+    let out = laminar()
+        .args([
+            "chain",
+            "*j+0(+k-k)/+0*j(+k-k)",
+            "-o",
+            "OneH",
+            "-e",
+            "cif",
+            "--bulk",
+            "--reference-cell",
+            cell.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let cif = String::from_utf8(out.stdout).unwrap();
+    assert!(cif.contains("_cell_length_c     12.3000"));
+    assert!(String::from_utf8(out.stderr)
+        .unwrap()
+        .contains("not the counted"));
+}
+
+#[test]
+fn polytypes_export_bulk() {
+    use std::io::Write;
+    let mut cell = tempfile::NamedTempFile::new().unwrap();
+    writeln!(cell, "a = 2.5\nd = 2.05\nz_up = 0\nz_down = 0").unwrap();
+    let out_dir = tempfile::tempdir().unwrap();
+    let out = laminar()
+        .args([
+            "polytypes",
+            "-o",
+            "cp",
+            "--atoms",
+            "Si",
+            "-k",
+            "4",
+            "-e",
+            "cif",
+            "--output",
+            out_dir.path().to_str().unwrap(),
+            "--reference-cell",
+            cell.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Close packing, k = 4: 2H (period 2) and 4H, Barlow's count.
+    let mut files: Vec<_> = std::fs::read_dir(out_dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 2);
+    for f in files {
+        let cif = std::fs::read_to_string(f).unwrap();
+        assert!(cif.contains("# bulk, period 4 layers"));
+        assert!(cif.contains("_cell_length_c     8.2000"));
+    }
 }
 
 #[test]

@@ -85,9 +85,14 @@ laminar group -o BBU
 laminar polytypes -k 1..8                       # empaquetamiento compacto
 laminar hetero --kind OneH --kind Janus1H -n 1..4
 
-# Cada material de n capas como archivo de estructura
+# Cada material de n capas como archivo de estructura (slabs: pilas abiertas con vacío)
 laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+
+# Cada politipo de periodo k como archivo de estructura (bulk: cristales periódicos)
+laminar polytypes -o cp --atoms Si -k 6 -e cif --output out/ --reference-cell cp.toml
 ```
+
+Las estructuras siguen al objeto que se cuenta. Una pila abierta (`chain`, `orbit`, `sandwich`) se escribe como **slab**: sus `n` capas con `vacuum` arriba y abajo. Un politipo (`polytypes`) se escribe como **bulk**: un periodo por celda, la capa `k − 1` seguida de la capa `0`. `--bulk` y `--slab` cambian esto, con un aviso. La celda de referencia da `d`, la distancia entre capas adyacentes (una constante del material; o `c` y `layers` de un politipo conocido), y las alturas de los átomos. Esas alturas deben ser especulares, porque voltear la pila es una simetría. Un átomo con altura propia va en `[heights]` (S y Se del MoSSe Janus, `examples/MoSSe_Janus1H.toml`).
 
 `laminar modules` enumera las opciones, sintaxis y formatos. Un archivo de configuración (`./.laminar.conf` o `~/.config/laminar/laminar.conf`, ver `examples/laminar.conf`) puede fijar `option`, `layers`, `syntax`, `atoms`, `output`, `export_format` y `reference_cell`.
 
@@ -127,7 +132,7 @@ print(c.canonical().rows, c.to_canonical, c.achiral)
 for chain, elements in c.orbit():
     print(chain.columns, elements)
 
-cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+cell = laminar.ReferenceCell(a=3.16, d=6.15, z_up=1.56, z_down=-1.56,
                              species_map={"j": "Mo", "k": "S"})
 print(c.export(cell, "poscar"))
 atoms = c.to_ase(cell)                                  # requiere ase

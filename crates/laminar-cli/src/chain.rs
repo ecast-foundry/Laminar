@@ -15,6 +15,7 @@ use crate::common::{
     ExportArgs, InstanceArgs, Metadata, Result, StabilizerInfo, Target,
 };
 use crate::config::Config;
+use laminar_io::Mode;
 
 #[derive(Args, Debug)]
 pub struct ChainArgs {
@@ -98,8 +99,9 @@ pub fn run(args: ChainArgs, cfg: &Config) -> Result<()> {
             }
             Target::Structure(format) => {
                 let cell = args.export.reference_cell(cfg, format.extension())?;
+                let mode = args.export.mode(Mode::Slab);
                 let title = format!("{name} {}", write_chain(&inst, chosen, Syntax::Rows)?);
-                structure(&inst, &cell, chosen, format, &title)?
+                structure(&inst, &cell, chosen, mode, format, &title)?
             }
         };
         match &args.file {

@@ -10,7 +10,7 @@ use serde::Serialize;
 use laminar_core::canonical::stabilizer;
 use laminar_core::subgroups::class_of;
 use laminar_core::{Chain, Elt, Instance, InstanceId, RowChain, Spec, Syntax};
-use laminar_io::{export, placement_of, Format, ReferenceCell};
+use laminar_io::{export, placement_of, Format, Mode, ReferenceCell};
 
 use crate::config::Config;
 
@@ -211,6 +211,16 @@ pub struct ExportArgs {
     /// Reference cell (TOML) for cif, poscar and xyz.
     #[arg(long, value_name = "PATH")]
     pub reference_cell: Option<PathBuf>,
+
+    /// Write each structure as a slab: its layers and vacuum above and
+    /// below (the default for open stacks: chain, orbit, sandwich).
+    #[arg(long, conflicts_with = "bulk")]
+    pub slab: bool,
+
+    /// Write each structure as a periodic crystal whose period is the
+    /// stack (the default for polytypes).
+    #[arg(long)]
+    pub bulk: bool,
 }
 
 /// An export target.
@@ -256,6 +266,32 @@ impl ExportArgs {
         Ok(dir)
     }
 
+    /// The mode of the structures: the flag, or the mode of the object the
+    /// command counts. A mode that is not the counted object's is allowed,
+    /// with a warning.
+    pub fn mode(&self, counted: Mode) -> Mode {
+        let mode = if self.slab {
+            Mode::Slab
+        } else if self.bulk {
+            Mode::Bulk
+        } else {
+            counted
+        };
+        match (counted, mode) {
+            (Mode::Slab, Mode::Bulk) => eprintln!(
+                "[laminar] warning: --bulk writes each open stack of n layers as the periodic \
+                 crystal of period n (layer n-1 followed by layer 0): a polytype, not the counted \
+                 stack; different stacks may give the same crystal (see `laminar polytypes`)"
+            ),
+            (Mode::Bulk, Mode::Slab) => eprintln!(
+                "[laminar] warning: --slab writes one period of each polytype with vacuum, not \
+                 the periodic crystal that was counted"
+            ),
+            _ => {}
+        }
+        mode
+    }
+
     /// The reference cell (required for structures).
     pub fn reference_cell(&self, cfg: &Config, what: &str) -> Result<ReferenceCell> {
         let path = self
@@ -267,11 +303,12 @@ impl ExportArgs {
     }
 }
 
-/// Writes one chain as a structure.
+/// Writes one chain as a structure, as a slab or as bulk.
 pub fn structure(
     inst: &Instance,
     cell: &ReferenceCell,
     c: &[u16],
+    mode: Mode,
     format: Format,
     title: &str,
 ) -> Result<String> {
@@ -280,6 +317,7 @@ pub fn structure(
         &chain,
         cell,
         placement_of(inst.rows.spec()),
+        mode,
         format,
         title,
     )?)

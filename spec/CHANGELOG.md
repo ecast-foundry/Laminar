@@ -70,6 +70,48 @@ written in either order and is stored as `(+a-b)`.
 - **Python**: `Instance`, `Chain` (with `orbit()`, `stabilizer()`,
   `export()`), exact Python ints for counts.
 
+### Structures: slab or bulk (BREAKING for reference cells)
+
+The exported structure follows the object Strata counts:
+
+- **Slab.** An open stack (`chain`, `orbit`, `sandwich`) is written with
+  its `n` layers and `vacuum` (default 15 Å) between periodic images.
+- **Bulk.** A polytype (`polytypes`, which now exports with `-e`) is a
+  periodic crystal: one period per cell, layer `k − 1` followed by layer
+  `0`.
+- **Overrides.** `--slab` and `--bulk` change the mode, with a warning.
+  In Python, use `export(cell, format, mode="slab"|"bulk")`.
+
+v0.1 wrote every stack as bulk. That is a different object: it adds an
+interface between the last layer and the first, and different stacks give
+the same crystal.
+
+**The reference cell gives `d`, not `c`.** `d` is the distance between the
+planes of adjacent layers, a constant of the material. The cell length is
+computed: the extent of the atoms plus `vacuum` for a slab, `Σ d = n·d`
+for bulk. A TOML can give `c` with `layers` of a known polytype
+(`d = c / layers`). `c` alone is rejected, since it used to mean the whole
+stack. Unknown fields are rejected. In Python, every argument after `a` is
+keyword-only.
+
+The spacing is a `Spacing` value, `between(below, above)`. Today it is
+uniform. A spacing by pair of layers (registry, kinds of layer) must not
+change under the group: `d(g·w, g·w′) = d(w, w′)`, or
+`d(g·w′, g·w) = d(w, w′)` for an element that flips the stack.
+
+**Heights are mirror images.**
+
+- **V7:** `z_down = −z_up` is required, because turning the stack over
+  (`z ↦ −z`) is a symmetry of every spec. V7 replaces V2a.
+- **`heights`:** an atom with its own height `h` goes in `heights` and sits
+  at `±h`. Janus MoSSe uses this: `examples/MoSSe_Janus1H.toml`.
+- **V8:** each value in `heights` must be `> 0`.
+- **V9:** `d > 0` and `vacuum ≥ 0`.
+
+**Writers.** Each file says what it is: a CIF comment
+(`# slab of 4 layers, vacuum 15.00 Å`), the POSCAR title, and in extended
+XYZ `mode=` plus `pbc="T T F"` for a slab.
+
 ### Validation
 
 - Every number of Strata's export (`tests/data/strata-jam.json`): the
@@ -92,8 +134,8 @@ written in either order and is stored as `(+a-b)`.
   every instance and every element `g`, the export of `g · c` is the image
   of the export of `c` under an isometry (a point operation of the
   lattice, found by search, a translation, and `z ↦ 1 − z` when `g` flips
-  the stack). Heights that are not mirror images (`z_down ≠ −z_up`) break
-  it; the validations do not catch that yet.
+  the stack), as a slab and as bulk. Heights that are not mirror images
+  break it, so V7 rejects them. Janus layers with their own heights pass.
 - 110 Rust tests + 27 Python tests; parity with the published tables
   37/37; pymatgen validation 12/12.
 

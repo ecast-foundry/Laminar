@@ -11,6 +11,7 @@ use crate::common::{
     write_file, ExportArgs, InstanceArgs, Metadata, Result, StabilizerInfo, Target,
 };
 use crate::config::Config;
+use laminar_io::Mode;
 
 #[derive(Args, Debug)]
 pub struct OrbitArgs {
@@ -99,12 +100,13 @@ pub fn run(args: OrbitArgs, cfg: &Config) -> Result<()> {
             let what = format.extension();
             let dir = args.export.output_dir(cfg, what)?;
             let cell = args.export.reference_cell(cfg, what)?;
+            let mode = args.export.mode(Mode::Slab);
             for (i, (m, om)) in members.iter().zip(out_members.iter_mut()).enumerate() {
                 let title = format!(
                     "{name} orbit member {i} {}",
                     write_chain(&inst, &m.chain, laminar_core::Syntax::Rows)?
                 );
-                let s = structure(&inst, &cell, &m.chain, format, &title)?;
+                let s = structure(&inst, &cell, &m.chain, mode, format, &title)?;
                 om.file = Some(write_file(&dir.join(format!("member_{i:04}.{what}")), &s)?);
             }
             if !args.json {
