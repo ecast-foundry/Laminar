@@ -1,0 +1,10 @@
+# An illustrative rectangular cell with phosphorene-like lengths (a = 3.31 Å,
+# b = 4.38 Å, d = 5.3 Å, atoms at ±0.7 Å). Not the real black phosphorus:
+# it shows the D2 symmetry of the rectangle.
+a = 3.31
+b = 4.38
+d = 5.3
+z_up = 0.7
+z_down = -0.7
+vacuum = 15.0
+lattice = "rectangular"

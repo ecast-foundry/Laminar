@@ -1,0 +1,7 @@
+# Hexagonal boron nitride: a = 2.504 Å; d = 3.33 Å (bulk h-BN). Planar layers.
+a = 2.504
+d = 3.33
+z_up = 0
+z_down = 0
+vacuum = 15.0
+lattice = "hexagonal"

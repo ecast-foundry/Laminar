@@ -1,0 +1,7 @@
+# 1T-TiS2: a = 3.41 Å, d = c = 5.69 Å (one layer per period), S at ±1.43 Å.
+a = 3.41
+d = 5.69
+z_up = 1.43
+z_down = -1.43
+vacuum = 15.0
+lattice = "hexagonal"

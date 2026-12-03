@@ -1,0 +1,11 @@
+# An illustrative square cell (not a real compound): a = 3.0 Å, d = 4.0 Å,
+# atoms at ±0.6 Å. It shows the D4 symmetry of the square sites.
+a = 3.0
+d = 4.0
+z_up = 0.6
+z_down = -0.6
+vacuum = 15.0
+lattice = "square"
+
+[species_map]
+X = "Se"

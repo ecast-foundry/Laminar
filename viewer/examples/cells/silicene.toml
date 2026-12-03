@@ -1,0 +1,8 @@
+# Silicene: a = 3.87 Å, buckling ±0.23 Å. Illustrative spacing d = 3.2 Å
+# (silicene stacks are not van der Waals solids).
+a = 3.87
+d = 3.2
+z_up = 0.23
+z_down = -0.23
+vacuum = 15.0
+lattice = "hexagonal"

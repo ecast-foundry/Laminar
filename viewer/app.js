@@ -1,0 +1,872 @@
+// Sandwich: a viewer of `.sandwich` files (Laminar's materials).
+//
+// Shows the chain of a material as a structure, and moves it by the
+// elements of its group: the motion of g carries the member shown onto
+// g · (member), another chain of the same orbit (or the same one, if g is
+// in its stabilizer). The structure stays where the motion leaves it: its
+// atoms are those of the new member, up to lattice translations. Layers keep
+// a letter (A, B, …) that travels with them, so that turning the stack over
+// can be followed.
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+import {
+  add, along, centroid, decompose, describe, describePlan, endpoint, inv3, mulMV, norm,
+  latticeTurns, layerAlong, layerSlides, normalize, pathLinear, plan, rot, scale, slide, sub,
+} from './motion.js';
+import { element, LAYER_COLORS } from './elements.js';
+import { getLang, setLang, t } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const view = $('view');
+
+// ---------------------------------------------------------------- scene
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+view.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const BG_LIGHT = new THREE.Color('#ffffff');
+const BG_DARK = new THREE.Color('#15161a');
+scene.background = BG_LIGHT;
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+scene.add(keyLight, keyLight.target);
+scene.add(new THREE.AmbientLight(0xffffff, 0.12));
+
+const persp = new THREE.PerspectiveCamera(28, 1, 0.1, 5000);
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
+persp.up.set(0, 0, 1);
+ortho.up.set(0, 0, 1);
+let camera = persp;
+let controls = makeControls(new THREE.Vector3());
+
+function makeControls(target) {
+  const c = new OrbitControls(camera, renderer.domElement);
+  c.enableDamping = true;
+  c.dampingFactor = 0.12;
+  c.target.copy(target);
+  return c;
+}
+
+const SPHERE = new THREE.SphereGeometry(1, 48, 32);
+const CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true);
+const CONE = new THREE.ConeGeometry(1, 1, 20);
+const SHARED = new Set([SPHERE, CYLINDER, CONE]);
+
+// ---------------------------------------------------------------- state
+
+const S = {
+  doc: null,
+  name: 'sandwich',
+  vectors: null,
+  toFrac: null,
+  current: 0, // index of the member shown
+  h: 0, // an element taking the given chain to the member shown
+  memberOf: [], // element index → member index (of g · given)
+  letters: [], // position of a layer → its letter (index), carried by flips
+  hidden: new Set(), // letters hidden
+  colorBy: 'species',
+  nx: 3,
+  ny: 3,
+  size: 0.5,
+  bonds: true,
+  cell: true,
+  arrows: true,
+  exaggerate: 1,
+  duration: 2,
+  busy: false,
+  structure: null,
+  helper: null,
+  frame: { center: new THREE.Vector3(), radius: 10 },
+};
+
+const letter = (i) => String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
+
+// ---------------------------------------------------------------- tweens
+
+const tweens = [];
+const ease = (s) => (s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2);
+function tween(seconds, update, done) {
+  tweens.push({ t0: performance.now(), ms: seconds * 1000, update, done });
+}
+function stepTweens(now) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i];
+    const s = Math.min(1, (now - tw.t0) / tw.ms);
+    tw.update(s);
+    if (s >= 1) {
+      tweens.splice(i, 1);
+      tw.done && tw.done();
+    }
+  }
+}
+
+// ---------------------------------------------------------------- atoms
+
+// The in-plane displacement of a token `*a@d` (Å, Cartesian), or null.
+function offsetOf(token) {
+  const m = /@([+-])([xy])/.exec(token || '');
+  if (!m || !S.doc.cell.shift) return null;
+  const dir = normalize(S.vectors[m[2] === 'x' ? 0 : 1]);
+  return scale(dir, (m[1] === '-' ? -1 : 1) * S.doc.cell.shift);
+}
+
+function record(at, x) {
+  return { x, off: offsetOf(at.token), species: at.species, layer: at.layer, token: at.token };
+}
+
+// The member `k` as a patch of nx × ny cells.
+function atomsOf(k) {
+  const [a, b] = S.vectors;
+  const out = [];
+  const i0 = -Math.floor((S.nx - 1) / 2), j0 = -Math.floor((S.ny - 1) / 2);
+  for (let i = i0; i < i0 + S.nx; i++) {
+    for (let j = j0; j < j0 + S.ny; j++) {
+      for (const at of S.doc.members[k].atoms) {
+        out.push(record(at, add(at.cart, add(scale(a, i), scale(b, j)))));
+      }
+    }
+  }
+  return out;
+}
+
+const fracKey = (species, f) => {
+  const r = (x) => ((Math.round(x * 1e4) % 1e4) + 1e4) % 1e4;
+  return `${species} ${r(f[0])} ${r(f[1])} ${Math.round(f[2] * 1e4)}`;
+};
+
+// The atoms of member `k` at the points `ys` (the images of `atoms`), or
+// null if some point is not an atom of `k`.
+function matchAtoms(atoms, ys, k) {
+  const index = new Map();
+  for (const at of S.doc.members[k].atoms) index.set(fracKey(at.species, at.frac), at);
+  const out = [];
+  for (let i = 0; i < ys.length; i++) {
+    const at = index.get(fracKey(atoms[i].species, S.toFrac(ys[i])));
+    if (!at) return null;
+    out.push(record(at, ys[i]));
+  }
+  return out;
+}
+
+// Where an atom is drawn: its displacement may be exaggerated.
+const shown = (at) => (at.off ? add(at.x, scale(at.off, S.exaggerate - 1)) : at.x);
+const arrowLength = (at) => element(at.species).radius * S.size + 1.0;
+
+// ---------------------------------------------------------------- structure
+
+function colorOf(at) {
+  return S.colorBy === 'layer'
+    ? LAYER_COLORS[S.letters[at.layer] % LAYER_COLORS.length]
+    : element(at.species).color;
+}
+
+function buildStructure(atoms) {
+  const root = new THREE.Group();
+  const n = S.doc.material.n;
+  const layers = Array.from({ length: n }, () => new THREE.Group());
+  layers.forEach((g, l) => {
+    g.visible = !S.hidden.has(S.letters[l]);
+    root.add(g);
+  });
+  const mats = new Map();
+  const mat = (key, make) => {
+    if (!mats.has(key)) mats.set(key, make());
+    return mats.get(key);
+  };
+  const ball = (color, l) =>
+    mat(`${color}|${l}`, () => new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.05 }));
+  const arrowMat = (l) =>
+    mat(`arrow|${l}`, () => new THREE.MeshStandardMaterial({ color: 0xb3261e, roughness: 0.4 }));
+  const ghostMat = (l) =>
+    mat(`ghost|${l}`, () => new THREE.MeshStandardMaterial({
+      color: 0x999999, roughness: 0.6, transparent: true, opacity: 0.35, depthWrite: false,
+    }));
+
+  const items = atoms.map((at) => ({ ...at }));
+  for (const it of items) {
+    const p0 = shown(it);
+    it.p0 = p0;
+    it.mesh = new THREE.Mesh(SPHERE, ball(colorOf(it), it.layer));
+    it.mesh.scale.setScalar(element(it.species).radius * S.size);
+    it.mesh.position.set(...p0);
+    layers[it.layer].add(it.mesh);
+    if (it.off && S.arrows) {
+      // An arrow out of the atom, along its displacement.
+      it.tip0 = add(p0, scale(normalize(it.off), arrowLength(it)));
+      it.shaft = new THREE.Mesh(CYLINDER, arrowMat(it.layer));
+      it.head = new THREE.Mesh(CONE, arrowMat(it.layer));
+      it.tip = new THREE.Vector3(...it.tip0);
+      layers[it.layer].add(it.shaft, it.head);
+    }
+    if (it.off && S.exaggerate > 1) {
+      // The site the atom left.
+      it.site0 = sub(it.x, it.off);
+      it.ghost = new THREE.Mesh(SPHERE, ghostMat(it.layer));
+      it.ghost.scale.setScalar(element(it.species).radius * S.size * 0.55);
+      it.ghost.position.set(...it.site0);
+      layers[it.layer].add(it.ghost);
+    }
+  }
+  const bonds = [];
+  if (S.bonds) {
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const p = items[i], q = items[j];
+        // Bonds join different species; in a one-element material, any two.
+        if (p.layer !== q.layer || (p.species === q.species && !S.mono)) continue;
+        const cut = 1.15 * (element(p.species).radius + element(q.species).radius);
+        if (norm(sub(p.x, q.x)) > cut) continue;
+        const halves = [p, q].map((it) => {
+          const m = new THREE.Mesh(CYLINDER, ball(colorOf(it), it.layer));
+          layers[it.layer].add(m);
+          return m;
+        });
+        bonds.push({ p, q, halves });
+      }
+    }
+  }
+  root.userData = { atoms: items, bonds, layers };
+  updateDecor(root);
+  if (S.cell) root.add(cellOutline());
+  return root;
+}
+
+const Y = new THREE.Vector3(0, 1, 0);
+const _d = new THREE.Vector3(), _m = new THREE.Vector3();
+
+// A cylinder from `a` to `b`.
+function stretch(mesh, a, b, r) {
+  _d.subVectors(b, a);
+  const len = _d.length();
+  mesh.position.addVectors(a, b).multiplyScalar(0.5);
+  mesh.scale.set(r, Math.max(len, 1e-6), r);
+  if (len > 1e-9) mesh.quaternion.setFromUnitVectors(Y, _d.normalize());
+}
+
+function updateDecor(root) {
+  const r = 0.11 + 0.1 * S.size;
+  for (const bd of root.userData.bonds) {
+    const a = bd.p.mesh.position, b = bd.q.mesh.position;
+    _m.addVectors(a, b).multiplyScalar(0.5);
+    stretch(bd.halves[0], a, _m.clone(), r);
+    stretch(bd.halves[1], b, _m.clone(), r);
+  }
+  for (const it of root.userData.atoms) {
+    if (!it.shaft) continue;
+    const a = it.mesh.position, tip = it.tip;
+    const len = tip.distanceTo(a);
+    it.shaft.visible = it.head.visible = len > 0.35;
+    if (len <= 0.35) continue;
+    const dir = tip.clone().sub(a).normalize();
+    const head = 0.32;
+    const base = tip.clone().addScaledVector(dir, -head);
+    stretch(it.shaft, a, base, 0.075);
+    it.head.position.copy(base).addScaledVector(dir, head / 2);
+    it.head.scale.set(0.19, head, 0.19);
+    it.head.quaternion.setFromUnitVectors(Y, dir);
+  }
+}
+
+function cellOutline() {
+  const [a, b, c] = S.vectors.map((v) => new THREE.Vector3(...v));
+  const o = new THREE.Vector3();
+  const corners = [o, a, b, c, a.clone().add(b), a.clone().add(c), b.clone().add(c), a.clone().add(b).add(c)];
+  const edges = [[0, 1], [0, 2], [0, 3], [1, 4], [2, 4], [1, 5], [3, 5], [2, 6], [3, 6], [4, 7], [5, 7], [6, 7]];
+  const pts = edges.flatMap(([i, j]) => [corners[i], corners[j]]);
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const dark = document.body.classList.contains('dark');
+  return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: dark ? 0x777777 : 0x888888 }));
+}
+
+function setOpacity(obj, o) {
+  obj.traverse((m) => {
+    const mt = m.material;
+    if (!mt) return;
+    // Materials are shared: their own opacity is kept on them, once.
+    if (mt.userData.base === undefined) mt.userData.base = mt.opacity;
+    mt.transparent = o < 1 || mt.userData.base < 1;
+    mt.opacity = o * mt.userData.base;
+  });
+}
+
+function dispose(obj) {
+  obj.traverse((m) => {
+    if (m.geometry && !SHARED.has(m.geometry)) m.geometry.dispose();
+    if (m.material) m.material.dispose();
+  });
+}
+
+function show(atoms) {
+  if (S.structure) {
+    scene.remove(S.structure);
+    dispose(S.structure);
+  }
+  S.structure = buildStructure(atoms);
+  scene.add(S.structure);
+}
+
+// The atoms shown, as records (without their meshes).
+const currentAtoms = () =>
+  S.structure.userData.atoms.map(({ x, off, species, layer, token }) => ({ x, off, species, layer, token }));
+
+// Redraw the same atoms (a display option changed).
+function redraw() {
+  if (S.doc && !S.busy) show(currentAtoms());
+}
+
+// ---------------------------------------------------------------- camera
+
+function frame(dir = new THREE.Vector3(0.38, -1, 0.3)) {
+  // The atoms, not the cell: a slab's cell is mostly vacuum.
+  const box = new THREE.Box3();
+  for (const it of S.structure.userData.atoms) box.expandByPoint(new THREE.Vector3(...it.x));
+  box.expandByScalar(1.5);
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  S.frame = { center: sphere.center, radius: sphere.radius };
+  const dist = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(persp.fov / 2))) * 0.95;
+  camera.position.copy(sphere.center).addScaledVector(dir.clone().normalize(), dist);
+  controls.target.copy(sphere.center);
+  camera.zoom = 1;
+  resize();
+  controls.update();
+}
+
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h);
+  persp.aspect = w / h;
+  persp.updateProjectionMatrix();
+  const r = S.frame.radius * 1.1;
+  ortho.left = (-r * w) / h;
+  ortho.right = (r * w) / h;
+  ortho.top = r;
+  ortho.bottom = -r;
+  ortho.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+
+function setCamera(next) {
+  if (next === camera) return;
+  next.position.copy(camera.position);
+  next.zoom = 1;
+  const target = controls.target.clone();
+  controls.dispose();
+  camera = next;
+  controls = makeControls(target);
+  resize();
+}
+
+// ---------------------------------------------------------------- symmetry elements
+
+const AXIS = new THREE.MeshBasicMaterial({ color: 0x2f6fb5, transparent: true, opacity: 0.85 });
+const PLANE = new THREE.MeshBasicMaterial({
+  color: 0x8a5cc2, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false,
+});
+const PLANE_EDGE = new THREE.LineBasicMaterial({ color: 0x8a5cc2 });
+
+function showHelper(pl) {
+  hideHelper();
+  const g = new THREE.Group();
+  const R = S.frame.radius;
+  const d = pl.proper;
+  const p = new THREE.Vector3(...d.p);
+  if (d.kind === 'rotation') {
+    const axis = new THREE.Mesh(CYLINDER, AXIS);
+    axis.scale.set(0.07, 2.2 * R, 0.07);
+    axis.position.copy(p);
+    axis.quaternion.setFromUnitVectors(Y, new THREE.Vector3(...d.u));
+    g.add(axis);
+  }
+  if (norm(d.tau) > 1e-6) {
+    const t = new THREE.Vector3(...d.tau);
+    g.add(new THREE.ArrowHelper(t.clone().normalize(), p, t.length(), 0xd0501f, 0.45, 0.3));
+  }
+  if (pl.mirror) {
+    const geo = new THREE.PlaneGeometry(1.5 * R, 1.5 * R);
+    const plane = new THREE.Mesh(geo, PLANE);
+    plane.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), PLANE_EDGE));
+    plane.position.set(...pl.mirror.q);
+    plane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...pl.mirror.n));
+    plane.visible = false;
+    g.userData.plane = plane;
+    g.add(plane);
+  }
+  S.helper = g;
+  scene.add(g);
+}
+
+function hideHelper() {
+  if (S.helper) {
+    scene.remove(S.helper);
+    S.helper.traverse((m) => m.geometry && !SHARED.has(m.geometry) && m.geometry.dispose());
+    S.helper = null;
+  }
+}
+
+function planOf(g) {
+  const c = centroid(S.structure.userData.atoms.map((a) => a.x));
+  return plan(S.doc.group.elements[g].cart, S.vectors, c);
+}
+
+function nameOf(g) {
+  const el = S.doc.group.elements[g];
+  const c = centroid(S.structure.userData.atoms.map((a) => a.x));
+  return describe(decompose(el.cart, S.vectors, c), getLang());
+}
+
+// ---------------------------------------------------------------- the group acting
+
+const mul = (g, h) => S.doc.group.mul[g][h];
+const stabilizes = (g) => S.memberOf[mul(g, S.h)] === S.current;
+
+function apply(g) {
+  if (S.busy || !S.doc) return;
+  const el = S.doc.group.elements[g];
+  const pl = planOf(g);
+  const newH = mul(g, S.h);
+  const target = S.memberOf[newH];
+  const from = S.current;
+  const old = S.structure;
+  const atoms = old.userData.atoms;
+
+  // Where the motion leaves the atoms: those of the new member.
+  const ends = matchAtoms(atoms, atoms.map((a) => endpoint(pl, a.x)), target);
+  if (!ends) console.warn(`${el.label}: the motion does not land on member ${target}`);
+
+  status(() =>
+    `<b>${el.label}</b> <span class="mono">${el.op.symbol}</span>: ${nameOf(g)}. ` +
+      `<span class="sub">${t('shownAs', { how: describePlan(pl, getLang()) })}</span><br>` +
+      (target === from
+        ? t('sameMember', { a: from, g: el.label })
+        : t('toMember', { a: from, b: target })),
+  );
+  showHelper(pl);
+  S.busy = true;
+
+  const d = pl.proper;
+  const moves = d.kind !== 'identity' || norm(d.tau) > 1e-6;
+  // A slide takes time in proportion to its length; a turn, the full time.
+  const lattice = norm(S.vectors[0]);
+  const time = d.kind === 'identity'
+    ? S.duration * Math.min(1, Math.max(0.3, norm(d.tau) / lattice))
+    : S.duration;
+  const turn = () => {
+    tween(time, (s) => {
+      const e = ease(s);
+      const A = pathLinear(d, e);
+      for (const it of atoms) {
+        it.mesh.position.set(...along(d, it.p0, e, A));
+        if (it.tip) it.tip.set(...along(d, it.tip0, e, A));
+        if (it.ghost) it.ghost.position.set(...along(d, it.site0, e, A));
+      }
+      updateDecor(old);
+    }, reflectThenSettle);
+  };
+  const reflectThenSettle = () => {
+    // The layers travel: a flip reverses their positions.
+    if (el.flips) S.letters = S.letters.slice().reverse();
+    S.current = target;
+    S.h = newH;
+    const image = S.doc.members[target].atoms;
+    // A mirror: each layer, rigid, slides (and perhaps turns about z) in its
+    // plane onto its place in the image; heights do not change.
+    let records = ends, layered = null;
+    const A1 = pathLinear(d, 1);
+    const mids = atoms.map((a) => along(d, a.x, 1));
+    if (pl.mirror) {
+      const species = atoms.map((a) => a.species);
+      layered = layerSlides(mids, species, atoms.map((a) => a.layer), image, S.vectors,
+        latticeTurns(S.doc.cell.lattice));
+      const places = layered ? layered.targets : slide(mids, species, image, S.vectors);
+      records = places && places.map((t) => record(image[t.k], t.y));
+    }
+    const fresh = buildStructure(records || atomsOf(target));
+    const finish = () => {
+      scene.add(fresh);
+      scene.remove(old);
+      dispose(old);
+      S.structure = fresh;
+      hideHelper();
+      S.busy = false;
+      panels();
+    };
+    if (!pl.mirror || !records) {
+      finish(); // the same atoms, in the same places
+      return;
+    }
+    const plane = S.helper && S.helper.userData.plane;
+    if (plane) plane.visible = true;
+    const Z = [0, 0, 1];
+    const paths = atoms.map((it, i) => {
+      const mv = layered ? layered.moves.get(it.layer) : null;
+      const offMid = it.off ? mulMV(A1, it.off) : null;
+      return { mv, offMid, offNew: records[i].off, x0: mids[i], x1: records[i].x };
+    });
+    tween(Math.max(0.9, 0.7 * S.duration), (s) => {
+      const e = ease(s);
+      atoms.forEach((it, i) => {
+        const q = paths[i];
+        // The atom on its site, moving with its layer (or alone, if a layer
+        // cannot move rigidly).
+        const x = q.mv ? layerAlong(q.mv, q.x0, e) : add(scale(q.x0, 1 - e), scale(q.x1, e));
+        // Its displacement turns with the layer into the one of the image.
+        let o = null;
+        if (q.offMid && q.offNew) {
+          const turned = q.mv ? mulMV(rot(Z, e * q.mv.theta), q.offMid) : q.offMid;
+          o = add(scale(turned, 1 - e), scale(q.offNew, e));
+        }
+        const shownAt = o ? add(x, scale(o, S.exaggerate - 1)) : x;
+        it.mesh.position.set(...shownAt);
+        if (it.tip) {
+          const k = o ? norm(o) / norm(q.offMid) : 0;
+          const tip = k > 1e-6 ? add(shownAt, scale(normalize(o), arrowLength(it) * k)) : shownAt;
+          it.tip.set(...tip);
+        }
+        if (it.ghost && o) it.ghost.position.set(...sub(x, o));
+      });
+      updateDecor(old);
+    }, finish);
+  };
+  if (moves) turn();
+  else reflectThenSettle();
+}
+
+function goTo(k) {
+  if (k === S.current) return;
+  const e = S.doc.members[k].elements[0];
+  apply(mul(e, S.doc.group.elements[S.h].inverse));
+}
+
+function assemble() {
+  if (S.busy || !S.doc) return;
+  S.busy = true;
+  const layers = S.structure.userData.layers;
+  const lift = S.frame.radius * 0.9;
+  layers.forEach((g) => {
+    g.position.z = lift;
+    setOpacity(g, 0);
+  });
+  const each = Math.max(0.5, S.duration * 0.4);
+  const next = (l) => {
+    if (l >= layers.length) {
+      S.busy = false;
+      return;
+    }
+    tween(each, (s) => {
+      const e = ease(s);
+      layers[l].position.z = lift * (1 - e);
+      setOpacity(layers[l], Math.min(1, 1.6 * e));
+    }, () => {
+      setOpacity(layers[l], 1);
+      next(l + 1);
+    });
+  };
+  next(0);
+}
+
+// ---------------------------------------------------------------- panels
+
+// The status line, kept as a function so that it can be said again in
+// another language.
+let statusOf = () => '';
+function status(f) {
+  statusOf = f;
+  $('status').innerHTML = f();
+}
+
+function panels() {
+  const doc = S.doc;
+  const m = doc.members[S.current];
+  const n = doc.material.n;
+  $('chain').textContent = m.chain;
+  const stab = doc.group.elements.map((_, g) => g).filter(stabilizes);
+  const facts = [
+    [t('instance'), `${doc.instance.name}`],
+    ['', `<span class="sub">${doc.instance.description}</span>`],
+    [t('cellFact'), `${doc.cell.lattice}, ${doc.cell.mode}, a = ${doc.cell.a} Å`],
+    [t('nLayers'), `${n}`],
+    ['|G|', `${doc.group.order}`],
+    [t('orbitSize'), `${doc.material.orbit_size}`],
+    [t('stabSize'), `${stab.length}`],
+    [t('chirality'), doc.material.achiral ? t('achiral') : t('chiral')],
+    [t('columns'), `<span class="mono">${m.columns}</span>`],
+  ];
+  $('facts').innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+
+  // Layers, top first.
+  $('layers').innerHTML = '';
+  for (let l = n - 1; l >= 0; l--) {
+    const L = S.letters[l];
+    const row = document.createElement('label');
+    row.className = 'row';
+    const swatch = S.colorBy === 'layer'
+      ? `<span class="dot" style="background:${LAYER_COLORS[L % LAYER_COLORS.length]}"></span>`
+      : '';
+    row.innerHTML = `<input type="checkbox" ${S.hidden.has(L) ? '' : 'checked'}> ${swatch}
+      ${t('layer')} <b>${letter(L)}</b> <span class="sub">${t('position', { n: l })}${l === 0 ? t('bottom') : l === n - 1 ? t('top') : ''}</span>`;
+    row.querySelector('input').onchange = (ev) => {
+      if (ev.target.checked) S.hidden.delete(L);
+      else S.hidden.add(L);
+      S.structure.userData.layers[l].visible = ev.target.checked;
+    };
+    $('layers').appendChild(row);
+  }
+
+  // Legend.
+  const species = [...new Set(m.atoms.map((a) => a.species))];
+  $('legend').innerHTML = species
+    .map((s) => `<span><span class="dot" style="background:${element(s).color}"></span>${s}</span>`)
+    .join('');
+
+  // Group, by class.
+  $('group-sub').textContent = t('order', { n: doc.group.order, spec: doc.instance.spec });
+  const byClass = new Map();
+  doc.group.elements.forEach((el, g) => {
+    if (!byClass.has(el.class)) byClass.set(el.class, []);
+    byClass.get(el.class).push(g);
+  });
+  const box = $('elements');
+  box.innerHTML = '';
+  for (const [cls, gs] of byClass) {
+    const head = document.createElement('div');
+    head.className = 'cls';
+    head.textContent = t('klass', { c: cls });
+    box.appendChild(head);
+    for (const g of gs) {
+      const el = doc.group.elements[g];
+      const b = document.createElement('button');
+      b.className = 'el' + (stabilizes(g) ? ' fix' : '') + (el.flips ? ' flip' : '');
+      b.innerHTML = `<span class="lab mono">${el.label}</span><span class="sym mono">${el.op.symbol}</span>`;
+      b.title = `${nameOf(g)}. ${t('shownAs', { how: describePlan(planOf(g), getLang()) })}`;
+      b.onclick = () => apply(g);
+      b.onmouseenter = () => {
+        if (S.busy) return;
+        showHelper(planOf(g));
+        if (S.helper.userData.plane) S.helper.userData.plane.visible = true;
+      };
+      b.onmouseleave = () => !S.busy && hideHelper();
+      box.appendChild(b);
+    }
+  }
+
+  // Orbit.
+  $('orbit-sub').textContent = t('orbitSub', { n: doc.material.orbit_size });
+  const list = $('members');
+  list.innerHTML = '';
+  doc.members.forEach((mm, k) => {
+    const b = document.createElement('button');
+    b.className = 'member' + (k === S.current ? ' current' : '');
+    const badges = [k === 0 ? 'κ' : '', k === doc.material.given ? t('given') : '']
+      .filter(Boolean)
+      .map((t) => `<span class="badge">${t}</span>`)
+      .join(' ');
+    b.innerHTML = `<span class="k">${k}</span><span class="c mono">${mm.chain}</span>${badges}`;
+    b.onclick = () => goTo(k);
+    list.appendChild(b);
+  });
+}
+
+// ---------------------------------------------------------------- loading
+
+function load(doc, name) {
+  if (doc.format !== 'sandwich' || doc.version !== 1) {
+    alert(t('notSandwich'));
+    return;
+  }
+  S.doc = doc;
+  S.name = name.replace(/\.(sandwich|json)$/, '');
+  S.vectors = doc.cell.vectors;
+  const W = inv3([0, 1, 2].map((i) => [0, 1, 2].map((j) => S.vectors[j][i])));
+  S.toFrac = (x) => mulMV(W, x);
+  S.memberOf = new Array(doc.group.order);
+  doc.members.forEach((m, k) => m.elements.forEach((g) => (S.memberOf[g] = k)));
+  S.current = doc.material.given;
+  S.h = doc.group.mul.findIndex((row) => row.every((v, j) => v === j));
+  S.letters = Array.from({ length: doc.material.n }, (_, i) => i);
+  S.mono = new Set(doc.members[0].atoms.map((x) => x.species)).size === 1;
+  S.hidden = new Set();
+  const displaced = doc.members[0].atoms.some((a) => /@/.test(a.token));
+  $('displacements').style.display = displaced ? '' : 'none';
+  hideHelper();
+  show(atomsOf(S.current));
+  frame();
+  panels();
+  status(() => `${doc.title}`);
+  $('drop').style.display = 'none';
+  document.title = `Sandwich — ${S.name}`;
+}
+
+async function loadUrl(url) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status}`);
+    load(await r.json(), url.split('/').pop());
+  } catch (e) {
+    alert(t('cannotRead', { url, why: e.message }));
+  }
+}
+
+function loadFile(file) {
+  file.text().then((t) => load(JSON.parse(t), file.name));
+}
+
+$('open').onclick = () => $('file').click();
+$('file').onchange = (e) => e.target.files[0] && loadFile(e.target.files[0]);
+$('examples').onchange = (e) => e.target.value && loadUrl(e.target.value);
+const main = document.querySelector('main');
+main.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  $('drop').classList.add('over');
+});
+main.addEventListener('dragleave', () => $('drop').classList.remove('over'));
+main.addEventListener('drop', (e) => {
+  e.preventDefault();
+  $('drop').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+
+// ---------------------------------------------------------------- controls
+
+$('color-by').onchange = (e) => {
+  S.colorBy = e.target.value;
+  redraw();
+  panels();
+};
+const repatch = () => {
+  if (S.doc && !S.busy) show(atomsOf(S.current));
+};
+for (const id of ['nx', 'ny']) {
+  $(id).onchange = (e) => {
+    S[id] = Math.max(1, Math.min(6, +e.target.value || 1));
+    repatch();
+  };
+}
+$('repatch').onclick = repatch;
+$('size').oninput = (e) => {
+  S.size = +e.target.value;
+  redraw();
+};
+$('speed').oninput = (e) => (S.duration = +e.target.value);
+$('bonds').onchange = (e) => {
+  S.bonds = e.target.checked;
+  redraw();
+};
+$('cell').onchange = (e) => {
+  S.cell = e.target.checked;
+  redraw();
+};
+$('arrows').onchange = (e) => {
+  S.arrows = e.target.checked;
+  redraw();
+};
+$('exag').oninput = (e) => {
+  S.exaggerate = +e.target.value;
+  $('exag-val').textContent = `×${S.exaggerate}`;
+  redraw();
+};
+$('ortho').onchange = (e) => setCamera(e.target.checked ? ortho : persp);
+$('dark').onchange = (e) => {
+  document.body.classList.toggle('dark', e.target.checked);
+  scene.background = e.target.checked ? BG_DARK : BG_LIGHT;
+  redraw();
+};
+$('assemble').onclick = assemble;
+$('all-layers').onclick = () => {
+  S.hidden.clear();
+  S.structure && S.structure.userData.layers.forEach((g) => (g.visible = true));
+  S.doc && panels();
+};
+document.querySelectorAll('[data-view]').forEach((b) => {
+  b.onclick = () => {
+    if (!S.doc) return;
+    const [a, bb] = S.vectors.map((v) => new THREE.Vector3(...v).normalize());
+    const dirs = {
+      side: new THREE.Vector3(0.38, -1, 0.3),
+      a: a.clone().negate(),
+      b: bb.clone().negate(),
+      c: new THREE.Vector3(0, -1e-3, 1),
+    };
+    frame(dirs[b.dataset.view]);
+  };
+});
+
+function download(url, name) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+}
+
+$('png').onclick = () => {
+  const w = view.clientWidth, h = view.clientHeight;
+  const pr = renderer.getPixelRatio();
+  renderer.setPixelRatio(3);
+  renderer.setSize(w, h, false);
+  renderer.render(scene, camera);
+  const url = renderer.domElement.toDataURL('image/png');
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  download(url, `${S.name}_m${S.current}.png`);
+};
+
+let recorder = null;
+$('rec').onclick = () => {
+  if (recorder) {
+    recorder.stop();
+    return;
+  }
+  const mime = ['video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  const chunks = [];
+  recorder = new MediaRecorder(renderer.domElement.captureStream(60), {
+    mimeType: mime,
+    videoBitsPerSecond: 16e6,
+  });
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  recorder.onstop = () => {
+    download(URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })), `${S.name}.webm`);
+    recorder = null;
+    $('rec').classList.remove('on');
+    $('rec').textContent = t('record');
+  };
+  recorder.start();
+  $('rec').classList.add('on');
+  $('rec').textContent = t('stop');
+};
+
+// ---------------------------------------------------------------- loop
+
+renderer.setAnimationLoop((now) => {
+  stepTweens(now);
+  controls.update();
+  keyLight.position.copy(camera.position).add(new THREE.Vector3(0, 0, S.frame.radius));
+  keyLight.target.position.copy(controls.target);
+  renderer.render(scene, camera);
+});
+resize();
+
+// Language.
+document.querySelectorAll('[data-lang]').forEach((b) => {
+  b.onclick = () => {
+    setLang(b.dataset.lang);
+    if (recorder) $('rec').textContent = t('stop');
+    if (S.doc) {
+      panels();
+      $('status').innerHTML = statusOf();
+    }
+  };
+});
+setLang(new URLSearchParams(location.search).get('lang') || getLang());
+
+// For tests and links: ?file=examples/x.sandwich
+const param = new URLSearchParams(location.search).get('file');
+if (param) loadUrl(param);
+window.sandwich = { S, apply, goTo, assemble, load, camera: () => camera };
