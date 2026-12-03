@@ -81,7 +81,7 @@ written in either order and is stored as `(+a-b)`.
   and polytypes `k = 1..16`.
 - Square, rectangle and PbO type: against the `cells` block of
   `strata-jam.json` (base row, `q`, group order, profile over the group,
-  orbit counts `n = 2..16`); FeTe alone against the all-marked
+  orbit counts, achiral orbits and chiral pairs `n = 2..16`); FeTe alone against the all-marked
   coefficients of `FeSe/FeTe`; relations proved in Strata (equal
   profiles, `card_orbits_vertical`) and Burnside = enumeration.
 - 110 Rust tests + 27 Python tests; parity with the published tables
