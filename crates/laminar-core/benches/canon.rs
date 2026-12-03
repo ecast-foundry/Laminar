@@ -1,47 +1,45 @@
+//! κ: by brute force over the group vs. the Product and Column theorems.
+
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use laminar_core::canon::{kappa_fast, kappa_literal};
-use laminar_core::children::all_rows;
-use laminar_core::types::{JamChain, JamOption, Token};
+use laminar_core::canonical::{kappa, kappa_columns};
+use laminar_core::instances::jam::JamOption;
+use laminar_core::RowChain;
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
-fn gen_chains(k: usize, option: JamOption, n: usize) -> Vec<JamChain> {
-    let rows = all_rows(option);
-    let mut rng = StdRng::seed_from_u64(0xC0FFEE_u64.wrapping_add(k as u64));
-    (0..n)
-        .map(|_| {
-            let chain_rows: Vec<[Token; 3]> = (0..k)
-                .map(|_| rows[rng.gen_range(0..rows.len())].clone())
-                .collect();
-            JamChain::from_rows(chain_rows, option)
-        })
+fn random_chains(q: usize, n: usize, count: usize) -> Vec<RowChain> {
+    let mut rng = StdRng::seed_from_u64(0xC0FFEE_u64.wrapping_add(n as u64));
+    (0..count)
+        .map(|_| (0..n).map(|_| rng.gen_range(0..q) as u16).collect())
         .collect()
 }
 
 fn bench_kappa(c: &mut Criterion) {
-        let mut group = c.benchmark_group("kappa");
-        group.sample_size(20);
-        for option in [JamOption::PL, JamOption::BU, JamOption::OneH] {
-        for k in [4usize, 6, 8] {
-            let chains = gen_chains(k, option, 50);
+    let mut group = c.benchmark_group("kappa");
+    group.sample_size(20);
+    for option in [JamOption::PL, JamOption::BU, JamOption::OneH] {
+        let rs = option.row_system(None).unwrap();
+        for n in [4usize, 8, 16] {
+            let chains = random_chains(rs.q(), n, 50);
             group.bench_with_input(
-                BenchmarkId::new("literal", format!("{:?}/k{}", option, k)),
+                BenchmarkId::new("group", format!("{option:?}/n{n}")),
                 &chains,
                 |b, chains| {
                     b.iter(|| {
-                        for chain in chains {
-                            black_box(kappa_literal(chain));
+                        for c in chains {
+                            black_box(kappa(&rs, c));
                         }
                     })
                 },
             );
+            let decoded: Vec<_> = chains.iter().map(|c| rs.decode(c)).collect();
             group.bench_with_input(
-                BenchmarkId::new("fast", format!("{:?}/k{}", option, k)),
-                &chains,
+                BenchmarkId::new("columns", format!("{option:?}/n{n}")),
+                &decoded,
                 |b, chains| {
                     b.iter(|| {
-                        for chain in chains {
-                            black_box(kappa_fast(chain));
+                        for c in chains {
+                            black_box(kappa_columns(rs.spec(), c));
                         }
                     })
                 },

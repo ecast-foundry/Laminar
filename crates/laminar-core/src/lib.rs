@@ -1,32 +1,50 @@
-//! Core types and algorithms for JAM chains.
+//! Laminar's core: columnar `G`-sets, built on Strata.
 //!
-//! Implements the theoretical kernel of Papers 1-3:
-//! - `types`: JamChain, Token, JamOption, Cell, Stabilizer
-//! - `group`: G = S3 × Z/2, action, orbits
-//! - `canon`: κ (Theorem 3 of *Orbits as Multisets*)
-//! - `cells`: PP/Pp/pP/Ap (Section 3 of *Stacking as Words*)
-//! - `children`: prepend/append/fiber (Theorem 1 of *Growing as Pruning*)
+//! A layered material is a chain of rows over an alphabet of tokens; one
+//! finite group `G` acts on it through three actions: on the sites, on the
+//! tokens and on the layers. Every definition here has its counterpart in
+//! Strata (Lean 4), the certified reference; every number is tested against
+//! Strata's values (`tests/strata.rs`). Vocabulary: Strata's
+//! `docs/NOTATION.md`.
+//!
+//! | module | what | Strata |
+//! |---|---|---|
+//! | [`group`], [`subgroups`] | finite groups, classes, table of marks | `Framework/SubgroupLattice.lean` |
+//! | [`token`] | the alphabet | `Instances/JAM/Tokens.lean` |
+//! | [`spec`] | `Spec`, `ColumnarSpec`, flip specs | `Framework/Spec.lean`, `ProductSpec.lean`, `Flip.lean` |
+//! | [`chain`] | chains, rows and columns, syntaxes | `S.Chain n`, `Chain.column` |
+//! | [`row_system`] | `RowSystem::generated`, kinds | `RowSystem.generated` |
+//! | [`canonical`] | κ, orbit, stabilizer | `Framework/Canonical.lean`, `Product.lean`, `Columns.lean` |
+//! | [`augment`] | enumeration by canonical augmentation | *Growing as Pruning* |
+//! | [`counting`] | profiles, Burnside, marks, orbit types, chirality | `Framework/Flip.lean`, `Alphabets/Chirality.lean`, `OrbitTypes.lean` |
+//! | [`adjacency`] | constraints between adjacent layers | `Framework/Adjacency.lean`, `Walks.lean` |
+//! | [`periodic`] | periodic chains, polytypes | `Framework/AdjacencyPeriodic.lean`, `PeriodicWalks.lean` |
+//! | [`kinds`], [`poly`] | heterostacks by composition | `Framework/Kinds.lean`, `AdjacencyKinds.lean` |
+//! | [`instances`] | JAM, square, rectangle, PbO, close packing | `Instances/` |
+//! | [`words`] | words of JAM chains and their classes | *Stacking as Words* |
 
+pub mod adjacency;
+pub mod augment;
+pub mod canonical;
+pub mod chain;
+pub mod counting;
 pub mod group;
-pub mod types;
+pub mod instances;
+pub mod kinds;
+pub mod periodic;
+pub mod poly;
+pub mod row_system;
+pub mod spec;
+pub mod subgroups;
+pub mod token;
+pub mod words;
 
-#[cfg(feature = "canon")]
-pub mod canon;
+pub use chain::{Chain, ChainError, Syntax};
+pub use group::{Elt, FiniteGroup};
+pub use instances::{Instance, InstanceId};
+pub use row_system::{RowChain, RowError, RowSystem};
+pub use spec::{ColumnarSpec, Spec, TokenMap};
+pub use subgroups::{Subgroup, SubgroupClass};
+pub use token::Token;
 
-#[cfg(feature = "cells")]
-pub mod cells;
-
-#[cfg(feature = "children")]
-pub mod children;
-
-pub use group::{Group, GroupElement, Perm3};
-pub use types::{Cell, JamChain, JamOption, ParseError, Stabilizer, Token};
-
-#[cfg(feature = "canon")]
-pub use canon::{kappa_fast, kappa_literal};
-
-#[cfg(feature = "cells")]
-pub use cells::{cell, is_palindromic, is_periodic, period};
-
-#[cfg(feature = "children")]
-pub use children::{all_rows, append, children, fiber, prepend};
+pub use num_bigint::BigUint;

@@ -3,27 +3,26 @@ name = "laminar-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Core types and algorithms for JAM chains"
+description = "Columnar G-sets: specs, row systems, chains, canonical forms, enumeration and counting of layered stackings (built on Strata)"
 
 [features]
-default = ["canon", "cells", "children"]
-canon = []
-children = ["canon"]  # children needs kappa_fast
-cells = []
+default = ["parallel"]
+# Explore enumeration subtrees on all cores (rayon).
+parallel = ["dep:rayon"]
 
 [dependencies]
-smallvec = "1.13"
+num-bigint = "0.4"
+num-traits = "0.2"
+num-integer = "0.1"
+rayon = { version = "1.10", optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
 rand = "0.8"
+serde_json = "1"
 
 [[bench]]
 name = "canon"
-harness = false
-
-[[bench]]
-name = "children"
 harness = false
 
 [[bench]]
