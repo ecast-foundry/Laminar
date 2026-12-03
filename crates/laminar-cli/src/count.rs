@@ -4,7 +4,9 @@ use clap::Args;
 use serde::Serialize;
 
 use laminar_core::adjacency::{achiral_adj, burnside_sum_adj, chiral_pairs_adj, orbits_adj};
-use laminar_core::counting::{achiral, burnside_sum, chiral_pairs, orbit_types, orbits};
+use laminar_core::counting::{
+    achiral, burnside_sum, chiral_pairs, orbit_types, orbit_types_adj, orbits,
+};
 use laminar_core::{BigUint, Spec};
 
 use crate::common::{metadata, parse_range, InstanceArgs, Metadata, Result};
@@ -61,9 +63,6 @@ pub fn run(args: CountArgs, cfg: &Config) -> Result<()> {
     let inst = args.instance.instance(cfg)?;
     let range = parse_range(&args.layers)?;
     let rs = &inst.rows;
-    if args.types && inst.rule.is_some() {
-        return Err("--types is not available with an adjacency rule (close packing) yet".into());
-    }
     let classes = args.types.then(|| rs.spec().subgroup_classes());
     let mut rows = Vec::new();
     let mut table: Vec<Vec<String>> = Vec::new();
@@ -82,7 +81,10 @@ pub fn run(args: CountArgs, cfg: &Config) -> Result<()> {
                 chiral_pairs_adj(rs, rule, n),
             ),
         };
-        let types = classes.as_ref().map(|cl| orbit_types(rs, cl, n));
+        let types = classes.as_ref().map(|cl| match &inst.rule {
+            None => orbit_types(rs, cl, n),
+            Some(rule) => orbit_types_adj(rs, rule, cl, n),
+        });
         let mut line = vec![
             n.to_string(),
             o.to_string(),

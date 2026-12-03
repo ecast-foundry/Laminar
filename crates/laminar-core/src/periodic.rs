@@ -78,6 +78,12 @@ impl<'a, S: Spec> PeriodicSystem<'a, S> {
         }
     }
 
+    /// An element as a pair: `d ∈ D_k` on the positions, and the element
+    /// of the spec's group on the rows.
+    pub fn part(&self, h: Elt) -> (Dihedral, Elt) {
+        self.parts[h.index()]
+    }
+
     /// The period `k`.
     pub fn k(&self) -> usize {
         self.k

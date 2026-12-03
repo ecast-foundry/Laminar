@@ -19,9 +19,7 @@ pip install maturin pytest
 maturin develop --release
 ```
 
-With Python newer than PyO3 0.22 supports (3.14), set
-`PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1` before `maturin develop`, or bump
-`pyo3` in `Cargo.toml`.
+The bindings use PyO3 0.30, which supports Python 3.10 to 3.14.
 
 ## Quick start
 

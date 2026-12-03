@@ -106,6 +106,57 @@ written in either order and is stored as `(+a-b)`.
   which element) or inequivalent. Labels (layer letters, element symbols)
   and ambient occlusion are available.
 
+### Close-packed heterostacks, orbit types with a rule, substrates
+
+Strata: `Framework/AdjacencyKinds.lean`, `Instances/ClosePacked/Hetero.lean`,
+`Framework/KindsSubstrate.lean`, `Instances/PbO/SubstrateStacks.lean`.
+
+- **Close-packed heterostacks.** `hetero --kind cp=Cu --kind cp=Ag` counts
+  them by composition, open stacks and (`--polytypes`, `--polar`)
+  polytypes. Kinds decorate the stack freely, so Burnside factorises:
+  `|G| N = Σ_g |Fix(g)| ∏_cycles p_|O|` (`kinds::free_kinds_polynomial`,
+  `free_kinds_polytype_polynomial`, `power_sum`).
+  `close_packed::hetero_positions` and `hetero_rule` compare positions,
+  not rows: `*Cu` on `*Ag` in the same position is not allowed. Tested
+  against `cpHetero_open` and against enumeration (`tests/hetero_cp.rs`).
+- **Orbit types with a rule.** `count --types -o cp` works. The marks are
+  counted by walks (`adjacency::mark_adj`, `counting::orbit_types_adj`)
+  and checked against the stabilizers of the enumerated stacks.
+- **Substrates.** `kinds::substrate_polynomial` counts pairs (substrate
+  position, stack) by composition: `|G| N = Σ_g s(g) term(g)`.
+  `ColumnarSpec::restrict` gives the group of a substrate that cannot be
+  turned over (`G⁺`). Tested against `subFeTePoly` and `bulkPoly`
+  (`tests/substrate.rs`).
+- **`hetero --chain`** reads one heterochain with its kinds
+  (`--kind-word` when a row belongs to two kinds). It gives the canonical
+  form, the orbit, the stabilizer and the chirality, and with `-e` its
+  structure or its `.sandwich`.
+
+### Sampling (`laminar-markov`, `laminar sample`)
+
+- **BREAKING (`laminar-markov`).** The skeleton `sample(n, steps, seed)`
+  becomes the MCMC of `spec/mcmc_design.md`: `sample(rs, rule, &config)`,
+  `MarkovChain`, `SampleConfig`, `SampleResult`, `SampleError`. The
+  target is `π ∝ |Stab|`, with mutation, swap and independent proposals,
+  and it works with an adjacency rule. The samples are uniform over the
+  materials. `tests/uniform.rs` checks the frequencies; it fails without
+  the Metropolis–Hastings correction.
+- `laminar sample -o OPT -n N [--steps --burn-in --thin --eps --seed
+  --histogram --json]`.
+
+### Benchmarks v0.2
+
+`docs/benchmarks.md`: `kappa` (by the group, on indices) is 50–135×
+faster than `kappa_columns` (on tokens). The latter stays as the
+independent route of the tests.
+
+### Python bindings on PyO3 0.30
+
+- PyO3 0.22 → 0.30: Python 3.14 is supported without
+  `PYO3_USE_ABI3_FORWARD_COMPATIBILITY`.
+- `Chain.word` stays a list of ints (PyO3 now turns a `Vec<u8>` into
+  `bytes`).
+
 ### `hetero -e`: heterostacks as structures
 
 - `laminar hetero … --composition S -n N -e FORMAT` writes the materials

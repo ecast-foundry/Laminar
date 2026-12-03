@@ -44,13 +44,13 @@ Both syntaxes are read and written everywhere (`--syntax`, `--to`):
 |---|---|
 | canonical form κ, orbit, stabilizer and its class `U1…U10` | any instance |
 | enumeration (canonical augmentation, parallel) | any instance, with adjacency rules |
-| exact counts (Burnside by profiles, arbitrary precision) | materials, fixed points by class, marks, orbit types, achiral, chiral pairs |
+| exact counts (Burnside by profiles, arbitrary precision) | materials, fixed points by class, marks, orbit types (also with adjacency rules), achiral, chiral pairs |
 | periodic stacks | polytypes (Barlow `D_k` and polar `C_k`), Hägg symbols |
-| heterostacks | several kinds of layer, composition polynomials |
-| export | CIF, POSCAR, extended XYZ (hexagonal, square, rectangular lattices) |
+| heterostacks | several kinds of layer, composition polynomials; close-packed (open and periodic); on a substrate; one heterochain (`--chain`) |
+| sampling | uniform over the materials (MCMC), with adjacency rules |
+| export | CIF, POSCAR, extended XYZ (hexagonal, square, rectangular lattices), `.sandwich` (a material for the viewer) |
 | interfaces | CLI, Rust library, Python (PyO3) |
 
-Not yet: sampling (`laminar-markov`, specified in `spec/mcmc_design.md`), the PbO model with lateral displacements.
 
 ## Quick start
 
@@ -86,6 +86,11 @@ laminar polytypes -k 1..8                       # close packing
 laminar hetero --kind OneH --kind Janus1H -n 1..4
 laminar hetero --kind OneH=Mo,S --kind Janus1H=W,S2,Se -n 2 --composition 1,1 \
   -e sandwich --output out/ --reference-cell cell.toml   # S2: a sulfur at its own height
+laminar hetero --kind cp=Cu --kind cp=Ag -n 1..8 --polytypes   # close-packed polytypes
+laminar hetero --kind pbo:fese --kind pbo:fete -n 1..4 --substrate pbo:fese
+laminar hetero --kind OneH=Mo,S --kind Janus1H=W,S,Se --chain "+0*Mo(+S-S)/+0*W(+S-Se)"
+laminar count -o cp -n 1..10 --types                     # orbit types with the rule
+laminar sample -o BBU -n 30 --steps 100000 --seed 1      # uniform samples, n too large to list
 
 # Every material of n layers as a structure file (slabs: open stacks with vacuum)
 laminar materials -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
@@ -153,7 +158,7 @@ Laminar/
 │   ├── laminar-io/       # ReferenceCell; CIF, POSCAR, extended XYZ
 │   ├── laminar-cli/      # materials, chain, orbit, compare, count, group, polytypes, hetero, modules
 │   ├── laminar-py/       # PyO3 bindings
-│   ├── laminar-markov/   # sampling (planned)
+│   ├── laminar-markov/   # sampling (MCMC, uniform over the materials)
 │   └── skeleton/         # walking skeleton: chain → κ → CIF
 ├── docs/                 # strata.md (the reference), architecture.md
 ├── examples/             # reference cells, config, Python quickstart

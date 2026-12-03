@@ -1,4 +1,46 @@
-# Benchmarks (v0.1.0-alpha.3)
+# Benchmarks
+
+## v0.2 (rebuilt on Strata)
+
+**Hardware:** AMD Ryzen 5 4600H, Fedora 44, Rust 1.99.1, release profile.
+**Date:** 2026-12-03. **Command:** `cargo bench -p laminar-core`
+(Criterion 0.5), with the machine otherwise idle. Each κ measurement
+canonicalizes 50 random chains; the times are medians.
+
+### κ: by the group vs by columns
+
+| Option | n | `kappa` (group) | `kappa_columns` | columns / group |
+|---|---|---|---|---|
+| PL | 4 | 4.30 µs | 212 µs | 49× |
+| PL | 8 | 4.48 µs | 360 µs | 80× |
+| PL | 16 | 5.33 µs | 631 µs | 118× |
+| BU | 4 | 4.02 µs | 200 µs | 50× |
+| BU | 8 | 4.33 µs | 329 µs | 76× |
+| BU | 16 | 5.08 µs | 614 µs | 121× |
+| OneH | 4 | 3.88 µs | 217 µs | 56× |
+| OneH | 8 | 4.55 µs | 407 µs | 89× |
+| OneH | 16 | 5.42 µs | 730 µs | 135× |
+
+`kappa` works on row indices with the precomputed action table
+(`|G|` lookups per layer); `kappa_columns` (Product + Column theorems)
+works on decoded tokens and allocates. **`kappa` is the one to use**;
+`kappa_columns` stays as the second, independent route of the tests.
+Making it fast (indices instead of tokens) is possible but not needed.
+
+### Counting by enumeration (`count_by_enumeration`)
+
+| Option | n = 4 | n = 6 |
+|---|---|---|
+| PL | 71.5 µs | 173 µs |
+| BU | 134 µs | 1.48 ms |
+| OneH | 132 µs | 1.44 ms |
+
+The counts themselves come from Burnside and do not enumerate; these
+times bound `materials` and `orbit` for small `n`.
+
+---
+
+## v0.1.0-alpha.3 (before the rebuild)
 
 > Measured on v0.1.0, before the rebuild on Strata (`kappa_fast`,
 > `augment_to(n, option)` are the v0.1 names; see `spec/CHANGELOG.md`).
