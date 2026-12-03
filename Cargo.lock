@@ -445,13 +445,14 @@ dependencies = [
 
 [[package]]
 name = "laminar-cli"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "assert_cmd",
  "clap",
  "laminar-core",
  "laminar-io",
  "laminar-markov",
+ "libc",
  "predicates",
  "serde",
  "serde_json",
@@ -461,7 +462,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-core"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "criterion",
  "num-bigint",
@@ -474,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-io"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "laminar-core",
  "serde",
@@ -484,7 +485,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-markov"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "laminar-core",
  "rand",
@@ -492,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-py"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "laminar-core",
  "laminar-io",
@@ -501,7 +502,7 @@ dependencies = [
 
 [[package]]
 name = "laminar-skeleton"
-version = "0.1.0"
+version = "0.2.0-dev"
 dependencies = [
  "laminar-core",
  "laminar-io",

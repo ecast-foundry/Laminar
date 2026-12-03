@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-BIN = REPO_ROOT / "target" / "release" / "examples" / "count"
+BIN = REPO_ROOT / "target" / "release" / "laminar"
 
 # Paper 1, Table 3 (PL) and Paper 3, Table 4 (BU / OneH).
 #
@@ -45,9 +45,12 @@ def run_laminar(option: str, n: int) -> int:
     if not BIN.exists():
         sys.exit(
             f"[parity] {BIN} not found. Build it first:\n"
-            f"    cargo build --release --examples -p laminar-core"
+            f"    cargo build --release -p laminar-cli"
         )
-    out = subprocess.check_output([str(BIN), option, str(n)], text=True).strip()
+    out = subprocess.check_output(
+        [str(BIN), "--no-config", "sandwich", "-o", option, "-n", str(n), "-q", "--by", "enumeration"],
+        text=True,
+    ).strip()
     return int(out)
 
 

@@ -4,8 +4,8 @@ build-backend = "maturin"
 
 [project]
 name = "laminar"
-version = "0.1.0"
-description = "Python bindings for Laminar: stacking sequences in honeycomb layered materials"
+version = "0.2.0.dev0"
+description = "Python bindings for Laminar: layered materials as columnar G-sets (built on Strata)"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0-or-later" }
 authors = [

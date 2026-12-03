@@ -1,15 +1,16 @@
 # laminar (Python bindings)
 
-Python bindings for [Laminar](https://github.com/edgar-castillo-sci/Laminar),
-a Rust suite for generating, canonicalizing, and exporting stacking
-configurations of honeycomb layered materials.
+Python bindings for [Laminar](https://github.com/edgar-castillo-sci/Laminar):
+layered materials as columnar G-sets, built on Strata. Enumerate,
+canonicalize, count and export stackings of the hexagonal (JAM), square,
+rectangular, PbO-type and close-packed cells.
 
-**Status:** alpha (`0.1.0`). API may change.
+**Status:** `0.2.0.dev0` (unreleased). The API of `0.1.0` (`JamChain`) is
+replaced by `Instance` and `Chain`.
 
 ## Installation (development)
 
-The bindings are built with [maturin](https://www.maturin.rs/). From
-`crates/laminar-py/`:
+From `crates/laminar-py/`:
 
 ```bash
 python3 -m venv .venv
@@ -18,161 +19,105 @@ pip install maturin pytest
 maturin develop --release
 ```
 
-`maturin develop` compiles the `laminar` module with `--features python`
-and installs it into the active virtual environment.
+With Python newer than PyO3 0.22 supports (3.14), set
+`PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1` before `maturin develop`, or bump
+`pyo3` in `Cargo.toml`.
 
 ## Quick start
 
 ```python
 import laminar
 
-# 1. Count canonical classes at level n
-count = laminar.sandwich(n=6, option="PL", count=True)
-print(count)  # 70
+# Exact counts (Python ints, any size)
+laminar.sandwich(n=6, option="PL", count=True)            # 70
+laminar.sandwich(n=40, option="Janus1T", count=True)      # > 2**64
 
-# 2. List all canonical chains
-chains = laminar.sandwich(n=2, option="OneH", export="stdout")
-print(len(chains))  # 5
-for c in chains:
-    print(c)
+# An instance: its group, its rows, its materials
+oneh = laminar.Instance("OneH", atoms=["Mo", "S"])
+oneh.group_order, oneh.q, oneh.rows                        # 12, 6, [...]
+for m in oneh.materials(2):                                # canonical chains
+    print(m.rows, "|", m.columns, m.stabilizer()["class"])
+oneh.counts(5)            # orbits, burnside_sum, achiral, chiral_pairs, orbit_types
 
-# 3. Compare chains for equivalence
-result = laminar.compare(["+0+j+j", "+j+0+j"], option="PL")
-print(result["equivalent"])    # True
-print(result["canonical_keys"])
-print(result["orbits"])
+# One chain, in Laminar's rows or JAM's columns
+c = laminar.chain("+0*j/*j+0/(+k-k)(+k-k)", option="OneH", syntax="columns")
+c.rows                    # '+0*j(+k-k)/*j+0(+k-k)'
+c.canonical().rows        # κ
+c.to_canonical            # an element g with g · c = κ
+c.stabilizer()            # {'order', 'class', 'elements', 'orbit_size', 'achiral'}
+c.word, c.word_class      # JAM word and its class (PP, Pp, pP, Ap)
 
-# 4. Inspect a JamChain
-chain = laminar.JamChain.parse("+j+0+j", option="PL")
-print(chain.raw)        # "+j+0+j"
-print(chain.canonical)  # "+0+j+j"
-print(chain.k)          # 1
-print(chain.cell)       # "PP"
-print(chain.period)     # 1
+# Its whole orbit, with the group elements that produce each chain
+for chain, elements in c.orbit():
+    print(chain.columns, elements)
+laminar.orbit("+0+j+j", option="PL", to="columns")         # as text
 
-# 5. Export to CIF
-cell = laminar.ReferenceCell(
-    a=3.16,
-    c=12.30,
-    z_up=1.56,
-    z_down=-1.56,
-    species_map={"j": "Mo", "k": "S"},
-)
-chain = laminar.JamChain.parse("*j+0(+k-k)", option="OneH")
-cif = chain.to_cif(cell)
-print(cif)
+# Close packing: polytypes
+cp = laminar.Instance("cp")
+cp.polytypes(6)           # [{'chain', 'minimal_period', 'hagg', 'abc'}, ...]
+cp.count_polytypes(12, polar=True)
+
+# Export
+cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+                             species_map={"j": "Mo", "k": "S"})
+c.to_cif(cell)
+c.export(cell, "poscar")
+c.export(cell, "xyz")
+atoms = c.to_ase(cell)    # needs ase
 ```
 
-## API reference
+## API
 
 ### Module functions
 
-| Function | Description |
+| function | returns |
 |---|---|
-| `laminar.sandwich(n, option, export="stdout", count=False)` | Generate canonical chains, or return the class count if `count=True`. |
-| `laminar.compare(chains, option)` | Compare chains for equivalence. Returns a dict with `equivalent`, `canonical_keys`, `orbits`. |
-| `laminar.modules()` | List available symmetry, notation, and export modules. |
-| `laminar.version()` | Return the crate version (same as `laminar.__version__`). |
+| `sandwich(n, option, count=False, syntax=None, atoms=None)` | canonical chains (`list[str]`) or their number (`int`) |
+| `chain(text, option, syntax="rows", atoms=None)` | `Chain` |
+| `orbit(text, option, syntax="rows", to=None, atoms=None)` | `[(text, [elements])]`, κ first |
+| `compare(chains, option, syntax="rows", atoms=None)` | `{equivalent, canonical_keys, orbits}` |
+| `modules()` | options, syntaxes, export formats |
+| `version()` | the version |
 
-#### `sandwich(n, option, export="stdout", count=False)`
+`option`: `PL`, `BPL`, `BU`, `BBU`, `OneH`, `OneT`, `Janus1H`, `Janus1T`
+(or `1`–`8`), `sq:adjP`, …, `rect:longP`, …, `pbo:fese`, `pbo:janus`,
+`pbo:fete`, `cp`. `syntax`: `rows`, `columns`, `positions`. `atoms`: the
+names of the placeholder atoms `j, k, l` of the base row.
 
-| Parameter | Type | Description |
-|---|---|---|
-| `n` | `int` | Number of layers (>= 1). |
-| `option` | `str` | `"PL"`, `"BPL"`, `"BU"`, `"BBU"`, `"OneH"`, `"OneT"`, `"Janus1H"`, `"Janus1T"`. |
-| `export` | `str` | Only `"stdout"` is supported in Python (returns `list[str]`). For other formats use the CLI. |
-| `count` | `bool` | If `True`, returns `int` instead of `list[str]`. |
+### `Instance(option, atoms=None)`
 
-Returns `list[str]` (canonical chains) or `int` (class count).
+| member | |
+|---|---|
+| `.name`, `.description`, `.spec`, `.group_order`, `.sites`, `.q`, `.rows`, `.rule` | the instance |
+| `.chain(text, syntax="rows")` | read a chain (every row is checked) |
+| `.materials(n)` | the canonical chains of `n` layers |
+| `.count(n, method="burnside")` | the number of materials (`"enumeration"` to enumerate) |
+| `.counts(n)` | every count of Strata's export for `n` |
+| `.polytypes(k, polar=False, syntax=None)`, `.count_polytypes(k, polar=False)` | periodic stacks of period `k` |
+| `.element_classes()`, `.subgroup_classes()`, `.table_of_marks()` | the group |
 
-#### `compare(chains, option)`
+### `Chain`
 
-| Parameter | Type | Description |
-|---|---|---|
-| `chains` | `list[str]` | JAM chains to compare. |
-| `option` | `str` | JAM option. |
+| member | |
+|---|---|
+| `Chain.parse(text, option, syntax="rows", atoms=None)` | static constructor |
+| `.n`, `.rows`, `.columns`, `.positions`, `.format(syntax)` | the chain |
+| `.canonical()`, `.is_canonical`, `.to_canonical`, `.equivalent(other)` | κ |
+| `.stabilizer()`, `.orbit_size`, `.achiral`, `.orbit()` | symmetry |
+| `.word`, `.word_class`, `.word_period` | JAM words |
+| `.export(cell, format)`, `.to_cif(cell)`, `.to_ase(cell)` | structures |
 
-Returns `dict`:
-```python
-{
-    "equivalent": bool,
-    "canonical_keys": dict[str, str],   # raw -> canonical
-    "orbits": dict[str, list[str]],      # canonical -> [raw, ...]
-}
-```
+### `ReferenceCell(a, c, z_up, z_down, species_map=None, lattice="hexagonal", b=None)`
 
-### `JamChain`
+`lattice`: `hexagonal` (3 sites), `square` or `rectangular` with `b` (4
+sites). `ReferenceCell.from_toml(path)` reads the same fields
+(`examples/MoS2_1H.toml`, `examples/FeSe_PbO.toml`). Atom names that look
+like elements (`Mo`, `S`) need no species map. In planar options, `+a`
+atoms sit in the plane.
 
-| Member | Type | Description |
-|---|---|---|
-| `JamChain.parse(s, option)` | classmethod | Parse a JAM string. |
-| `.raw` | `str` | Original serialization. |
-| `.canonical` | `str` | Canonical representative. |
-| `.option` | `str` | The option used to parse. |
-| `.k` | `int` | Number of layers. |
-| `.cell` | `str` | Cell name (`"PP"`, `"Pp"`, `"pP"`, `"Ap"`). |
-| `.is_palindromic` | `bool` | Whether the word is a strict palindrome. |
-| `.is_periodic` | `bool` | Whether the word is periodic. |
-| `.period` | `int \| None` | Minimal period, if periodic. |
-| `.to_cif(cell)` | method | Return CIF string. Requires `ReferenceCell`. |
-| `.to_ase(cell)` | method | Return `ase.Atoms`. Requires the `ase` Python package. |
-
-### `ReferenceCell`
-
-| Member | Type | Description |
-|---|---|---|
-| `ReferenceCell(a, c, z_up, z_down, species_map)` | constructor | Build a reference cell. |
-| `ReferenceCell.from_toml(path)` | classmethod | Load from a TOML file. |
-| `.a`, `.c`, `.z_up`, `.z_down` | `float` | Cell parameters. |
-| `.species_map` | `dict[str, str]` | JAM letter -> chemical species. |
-
-Example TOML:
-
-```toml
-a = 3.16
-c = 12.30
-z_up = 1.56
-z_down = -1.56
-
-[species_map]
-j = "Mo"
-k = "S"
-```
-
-## Integration with ASE
-
-```python
-from ase.io import write
-import laminar
-
-cell = laminar.ReferenceCell(
-    a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
-    species_map={"j": "Mo", "k": "S"},
-)
-chain = laminar.JamChain.parse("*j+0(+k-k)/*j+0(+k-k)", option="OneH")
-atoms = chain.to_ase(cell)
-write("mos2_2h.cif", atoms)
-```
-
-`to_ase` requires the `ase` package. Install with `pip install ase`.
-
-## Run tests
+## Tests and validation
 
 ```bash
-pytest python/tests/ -v
+python -m pytest python/tests/ -v
+python experiments/validate_vs_pymatgen.py
 ```
-
-## Development notes
-
-- The Rust bindings live in `src/bindings.rs`, gated behind the
-  `python` Cargo feature. `cargo build --workspace` does **not** require
-  Python; only `maturin develop --features python` does.
-- If `maturin develop` fails with "unsupported Python version", bump
-  `pyo3` in `Cargo.toml` to a newer release compatible with your
-  Python (e.g., `0.24` or `0.25`).
-- The current `sandwich` export only supports `"stdout"`. For `cif`,
-  `jam`, and file output, use the CLI (`laminar sandwich -e cif ...`).
-
-## License
-
-Licensed under AGPL-3.0-or-later. See `LICENSE` at the repository root.

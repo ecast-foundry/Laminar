@@ -1,81 +1,114 @@
 # Laminar
 [Leer en español](README.es.md)
 
-A Rust workspace for the exact enumeration, canonicalization, classification, and export of stacking configurations in layered materials. Ships with a CLI and Python bindings.
+A Rust workspace for the exact enumeration, canonicalization, counting and export of stacking configurations in layered materials. Ships with a CLI and Python bindings.
 
-JAM is the notation; honeycomb is the symmetry module. Laminar uses JAM as its default notation and honeycomb as its default (and, in v0.1, only) symmetry module.
+Laminar is built on **[Strata](https://github.com/ecast-foundry/Strata)** (Lean 4), the certified reference for its concepts and numbers. In Strata's terms a layered material is a *columnar G-set*: a chain of `n` layers, one row of tokens per layer, under one finite group `G` acting on the sites, on the tokens and on the layers. JAM is one instance; the hexagonal, square, rectangular, PbO-type and close-packed cells share one generic core. Every number Laminar computes is tested against the values Strata proves ([`docs/strata.md`](docs/strata.md)).
 
-- Version: `0.1.0`
+- Version: `0.2.0-dev` (unreleased; the last release is `0.1.0`)
 - License: AGPL-3.0-or-later
-- Zenodo: [10.5281/zenodo.24064345](https://doi.org/10.5281/zenodo.24064345) (concept: [10.5281/zenodo.23628779](https://doi.org/10.5281/zenodo.23628779))
+- Zenodo (v0.1.0): [10.5281/zenodo.24064345](https://doi.org/10.5281/zenodo.24064345) (concept: [10.5281/zenodo.23628779](https://doi.org/10.5281/zenodo.23628779))
+
+## Vocabulary
+
+Laminar uses Strata's vocabulary (`docs/NOTATION.md` in Strata), in snake_case.
+
+| level | words |
+|---|---|
+| physical | **site** (a lateral position of the cell), **layer**, **stack**, **material** (a stack up to symmetry) |
+| written | **column** (the tokens of one site), **token** (`+0`, `+a`, `-a`, `*a`, `(+a-b)`), **row** (the tokens of one layer), **chain** (`n` rows) |
+
+`n` is the number of layers and `k` the period of a periodic stack. A material is an orbit of chains; its **canonical chain** κ is the least chain of the orbit.
+
+## Two ways of writing a chain
+
+Both syntaxes are read and written everywhere (`--syntax`, `--to`):
+
+| syntax | what is listed | example (MoS₂ 1H bilayer) |
+|---|---|---|
+| `rows` (Laminar) | each layer: its row of tokens, layers separated by `/` | `+0*j(+k-k)/*j+0(+k-k)` |
+| `columns` (JAM) | each site: its column of tokens, bottom layer first, sites separated by `/` | `+0*j/*j+0/(+k-k)(+k-k)` |
+| `positions` (close packing) | each layer: the letter of its occupied site | `ABAC` |
 
 ## Scope
 
-| Item | v0.1 |
+| cell | options (`-o`) | group |
+|---|---|---|
+| hexagonal (JAM) | `PL`, `BPL`, `BU`, `BBU`, `OneH`, `OneT`, `Janus1H`, `Janus1T` (or `1`–`8`) | `S₃ × ℤ/2`, order 12 |
+| square | `sq:adjP`, `sq:diagP`, `sq:adjB`, `sq:diagB` | `D₄ × ℤ/2`, 16 |
+| rectangular | `rect:longP`, `rect:shortP`, `rect:diagP`, `rect:longB`, `rect:shortB`, `rect:diagB` | `D₂ × ℤ/2`, 8 |
+| PbO type | `pbo:fese`, `pbo:janus`, `pbo:fete` | order 64 |
+| close packing | `cp` (adjacent layers in different positions) | `S₃ × ℤ/2`, 12 |
+
+| capability | |
 |---|---|
-| Symmetry module | honeycomb |
-| Notation | JAM (options 1–8: PL, BPL, BU, BBU, OneH, OneT, Janus1H, Janus1T) |
-| Canonicalization | O(k), constant 2 (fast path) |
-| Augmentation | isomorph-free, one representative per orbit |
-| Cell classification | four cells (structural, word-based) |
-| Export formats | CIF, POSCAR, XYZ, TSV, JAM |
-| CLI commands | `sandwich`, `compare`, `modules` |
-| Python bindings | PyO3 |
-| MCMC sampling | spec done; implementation in progress |
-| Lattices other than honeycomb | not implemented |
+| canonical form κ, orbit, stabilizer and its class `U1…U10` | any instance |
+| enumeration (canonical augmentation, parallel) | any instance, with adjacency rules |
+| exact counts (Burnside by profiles, arbitrary precision) | materials, fixed points by class, marks, orbit types, achiral, chiral pairs |
+| periodic stacks | polytypes (Barlow `D_k` and polar `C_k`), Hägg symbols |
+| heterostacks | several kinds of layer, composition polynomials |
+| export | CIF, POSCAR, extended XYZ (hexagonal, square, rectangular lattices) |
+| interfaces | CLI, Rust library, Python (PyO3) |
 
-The architecture (`StackingMode` trait) allows additional symmetry modules and notations, but no such module exists in v0.1.
-
-## Status
-
-| Component | State |
-|---|---|
-| Parser (8 options) | done |
-| Canonicalization (`kappa_literal`, `kappa_fast`) | done |
-| `children`, `fiber` | done |
-| `augment_to` | done |
-| Cell classification | done |
-| `ReferenceCell`, CIF export | done |
-| CLI (`sandwich`, `compare`, `modules`, config) | done |
-| Python bindings | done |
-| MCMC sampler | in progress |
-| `sample` CLI | planned |
-| DFT case study | planned |
+Not yet: sampling (`laminar-markov`, specified in `spec/mcmc_design.md`), the PbO model with lateral displacements.
 
 ## Quick start
-
-### Rust
-
-```rust
-use laminar_core::canon::kappa_fast;
-use laminar_core::children::augment_to;
-use laminar_core::{JamChain, JamOption};
-
-let chain = JamChain::parse("*j+0(+k-k)/*j+0(+k-k)", JamOption::OneH)?;
-let canonical = kappa_fast(&chain);
-println!("canonical: {}", canonical.raw());
-
-let bilayers = augment_to(2, JamOption::OneH);
-assert_eq!(bilayers.len(), 5);
-```
 
 ### CLI
 
 ```bash
-# Exact count of canonical classes at level n
-laminar sandwich -n 6 --option PL -q
-# 70
+# Count the materials of n layers (exact, any n)
+laminar sandwich -o PL -n 6 -q                 # 70
+laminar sandwich -o Janus1T -n 30 -q           # 19781359483314155663086382481408
 
-# List canonical chains
-laminar sandwich -n 4 --option OneH -e stdout
+# List them, in rows or in JAM's columns, with named atoms
+laminar sandwich -o OneH --atoms Mo,S -n 2 -e stdout --syntax columns --details
 
-# Equivalence check
-laminar compare "+0*j(+k-k)" "*j+0(+k-k)" --option OneH
-# equivalent: true
+# One chain: both syntaxes, canonical form, stabilizer, chirality
+laminar chain "*j+0(+k-k)/+0*j(+k-k)" -o OneH
+laminar chain "+0*j/*j+0/(+k-k)(+k-k)" -o OneH --syntax columns --json
 
-# Export every class to CIF
-laminar sandwich -n 4 --option OneH -e cif \
-    --output out/ --reference-cell examples/MoS2_1H.toml
+# Export one chain (or its canonical form) as a structure
+laminar chain "*j+0(+k-k)/+0*j(+k-k)" -o OneH -e cif --reference-cell examples/MoS2_1H.toml
+laminar chain "*j+0(+k-k)/+0*j(+k-k)" -o OneH -e stdout --canonical --to columns
+
+# Every chain of its material, with the group elements that produce it
+laminar orbit "*j+0(+k-k)/+0*j(+k-k)" -o OneH --to columns
+laminar orbit "*j+0(+k-k)/+0*j(+k-k)" -o OneH -e poscar --output out/ --reference-cell examples/MoS2_1H.toml
+
+# Are these the same material?
+laminar compare "+0*j(+k-k)" "*j+0(+k-k)" -o OneH
+
+# Tables as in Strata's export
+laminar count -o BU -n 2..10 --types
+laminar group -o BBU
+laminar polytypes -k 1..8                       # close packing
+laminar hetero --kind OneH --kind Janus1H -n 1..4
+
+# Every material of n layers as a structure file
+laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+```
+
+`laminar modules` lists the options, syntaxes and formats. A config file (`./.laminar.conf` or `~/.config/laminar/laminar.conf`, see `examples/laminar.conf`) can set `option`, `layers`, `syntax`, `atoms`, `output`, `export_format` and `reference_cell`.
+
+### Rust
+
+```rust
+use laminar_core::augment::augment_to;
+use laminar_core::canonical::{kappa, orbit};
+use laminar_core::counting::orbits;
+use laminar_core::instances::jam::JamOption;
+use laminar_core::{Chain, Syntax};
+
+let rows = JamOption::OneH.row_system(None)?;          // the 6 valid rows
+let chain = Chain::parse("+0*j/*j+0/(+k-k)(+k-k)", 3, Syntax::Columns, "X")?;
+let c = rows.encode(&chain, None)?;                     // checks every row
+println!("κ = {}", rows.decode(&kappa(&rows, &c)));
+for m in orbit(&rows, &c) {
+    println!("{}", rows.decode(&m.chain).format(Syntax::Columns)?);
+}
+assert_eq!(augment_to(&rows, 2, None).len(), 5);
+assert_eq!(orbits(&rows, 2), 5u32.into());
 ```
 
 ### Python
@@ -83,73 +116,74 @@ laminar sandwich -n 4 --option OneH -e cif \
 ```python
 import laminar
 
-laminar.sandwich(n=6, option="PL", count=True)   # 70
-chains = laminar.sandwich(n=2, option="OneH", export="stdout")
+laminar.sandwich(n=6, option="PL", count=True)          # 70
 
-result = laminar.compare(["+0+j+j", "+j+0+j"], option="PL")
-print(result["equivalent"])                      # True
+oneh = laminar.Instance("OneH", atoms=["Mo", "S"])
+for m in oneh.materials(2):
+    print(m.rows, m.columns, m.stabilizer()["class"])
 
-from ase.io import write
-cell = laminar.ReferenceCell(
-    a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
-    species_map={"j": "Mo", "k": "S"},
-)
-chain = laminar.JamChain.parse("*j+0(+k-k)", option="OneH")
-write("mos2.cif", chain.to_ase(cell))
+c = laminar.chain("*j+0(+k-k)/+0*j(+k-k)", option="OneH")
+print(c.canonical().rows, c.to_canonical, c.achiral)
+for chain, elements in c.orbit():
+    print(chain.columns, elements)
+
+cell = laminar.ReferenceCell(a=3.16, c=12.30, z_up=1.56, z_down=-1.56,
+                             species_map={"j": "Mo", "k": "S"})
+print(c.export(cell, "poscar"))
+atoms = c.to_ase(cell)                                  # needs ase
 ```
 
+See [`crates/laminar-py/README.md`](crates/laminar-py/README.md) and `examples/python_quickstart.py`.
+
 ## Architecture
-
-Three concerns, separated:
-
-| Layer | What it defines | v0.1 |
-|---|---|---|
-| Symmetry | The group acting on chains | honeycomb |
-| Notation | How a chain is encoded | JAM (options 1–8) |
-| Export | How a chain is serialized | CIF, POSCAR, XYZ, TSV, JAM |
 
 ```text
 Laminar/
 ├── crates/
-│   ├── laminar-core/     # types, symmetry, canonicalization, augmentation, cells
-│   ├── laminar-io/       # ReferenceCell, CIF, POSCAR, XYZ, TSV
-│   ├── laminar-markov/   # sampling (in progress)
-│   ├── laminar-cli/      # sandwich, compare, modules
-│   └── laminar-py/       # PyO3 bindings
-├── examples/
+│   ├── laminar-core/     # columnar G-sets: groups, specs, row systems, chains, κ,
+│   │                     # augmentation, counting, adjacency, polytypes, kinds, instances
+│   ├── laminar-io/       # ReferenceCell; CIF, POSCAR, extended XYZ
+│   ├── laminar-cli/      # sandwich, chain, orbit, compare, count, group, polytypes, hetero, modules
+│   ├── laminar-py/       # PyO3 bindings
+│   ├── laminar-markov/   # sampling (planned)
+│   └── skeleton/         # walking skeleton: chain → κ → CIF
+├── docs/                 # strata.md (the reference), architecture.md
+├── examples/             # reference cells, config, Python quickstart
 ├── experiments/          # parity vs published tables, pymatgen validation
-└── spec/                 # frozen specification + CHANGELOG
+└── spec/                 # CHANGELOG, sampling design
 ```
+
+The module map with each module's counterpart in Strata is in [`docs/architecture.md`](docs/architecture.md).
 
 ## Validation
 
-| Check | Result |
+| check | result |
 |---|---|
-| Unit + integration tests | 138 (121 Rust + 17 Python), 0 failures |
-| Counts vs published results | 37/37 match |
+| Strata's export (`strata-jam.json`): 8 options × `n = 2..16`, heterostacks, close packing | every number, by counting and by enumeration |
+| square, rectangle, PbO type | relations proved in Strata, Burnside = enumeration, Strata's closed forms |
+| tests | 110 Rust + 27 Python, 0 failures |
+| counts vs published tables | 37/37 |
 | pymatgen external validation | 12/12 cases, no over-counting |
-| Canonicalization: literal vs fast | exhaustive at k=6, random up to k=12 |
-| Augmentation invariance | 2160 comparisons, 0 exceptions |
-| Benchmarks | fast canonicalization 4.63–5.27× faster than literal |
 
 Reproduce:
 
 ```bash
 ./scripts/check.sh
+cargo test --workspace --release
 python experiments/parity_canonjam.py
 python experiments/validate_vs_pymatgen.py
-cd crates/laminar-py && source .venv/bin/activate && python -m pytest python/tests/ -v
+cd crates/laminar-py && source .venv/bin/activate && maturin develop --release && python -m pytest python/tests/ -v
 ```
 
 ## Roadmap
 
-| Phase | Description | State |
+| stage | description | state |
 |---|---|---|
-| 0.5–5 | walking skeleton, 8 options, CLI, Python, pymatgen | done |
-| 6 | sampling over the orbit space | in progress |
-| 7 | `sample` CLI with diagnostics | planned |
-| 8 | DFT case study | planned |
-| 9–10 | software paper, crates.io, PyPI, arXiv | planned |
+| Strata blueprint 1–7 | vocabulary, generic core, profiles, other cells, adjacency, polytypes, kinds | done (square/rectangle data pending in Strata's export) |
+| sampling | Markov chains over the orbit space | planned |
+| `sample` CLI | with diagnostics | planned |
+| DFT case study | | planned |
+| release | software paper, crates.io, PyPI | planned |
 
 Full history: [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
 
@@ -163,8 +197,6 @@ https://doi.org/10.5281/zenodo.24064345
 
 The concept DOI (`10.5281/zenodo.23628779`) always points to the latest version. GitHub's "Cite this repository" button generates BibTeX from `CITATION.cff`.
 
-Theoretical foundation: companion manuscripts in preparation. Links will be added here once publicly available.
-
 ## License and governance
 
-Dual-licensed under AGPL-3.0-or-later (`LICENSE`). Founder-led project (`GOVERNANCE.md`); the name "Laminar" is a trademark (`TRADEMARK.md`). Contributions under DCO (`CONTRIBUTING.md`).
+Licensed under AGPL-3.0-or-later (`LICENSE`). Founder-led project (`GOVERNANCE.md`); the name "Laminar" is a trademark (`TRADEMARK.md`). Contributions under DCO (`CONTRIBUTING.md`).

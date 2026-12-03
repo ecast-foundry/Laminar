@@ -2,11 +2,88 @@
 
 All notable changes to Laminar are documented here.
 
-The project is in **alpha** (`0.1.0-alpha.N`). The strict semver policy
-of `README.md` applies from `0.2.0-beta.1` onwards.
+The strict semver policy of `README.md` applies from `0.2.0-beta.1`
+onwards.
 During alpha, public-type changes bump the alpha tag (e.g.,
 `0.1.0-alpha.1` → `0.1.0-alpha.2`) and are recorded here with a
 `**BREAKING**` marker.
+
+---
+
+## v0.2.0 (unreleased, `0.2.0-dev`) — Rebuilt on Strata
+
+**BREAKING (whole API):** Laminar is rebuilt on **Strata** (Lean 4), the
+certified reference for its concepts and numbers (`docs/strata.md`). The
+core is no longer JAM-specific: a material is an orbit of chains of rows
+over an alphabet of tokens, under one finite group acting on the sites,
+the tokens and the layers (a *columnar G-set*). JAM is one instance among
+five cells. No compatibility aliases are kept.
+
+### Renames (Strata's `docs/NOTATION.md`)
+
+| v0.1 | v0.2 |
+|---|---|
+| `JamChain` | `Chain<S>` (rows and columns; `S = ColumnarSpec`) |
+| `JamOption` (core type) | `instances::jam::JamOption`, a selector that builds the spec and its `RowSystem` |
+| `all_rows(option)` | `RowSystem::generated(spec, base_rows)` |
+| `Perm3`, `GroupElement`, `Group` | `FiniteGroup` + `Spec::site_act`, `token_act`, `layer_act` |
+| `kappa_literal`, `kappa_fast` | `canonical::kappa` (group), `canonical::kappa_columns` (Product + Column theorems) |
+| `children::augment_to(n, option)` | `augment::augment_to(&rows, n, rule)` |
+| `Stabilizer` (by size) | the class `U1…U10` of the stabilizer (`subgroups::class_of`) |
+| `Cell` (`PP`, `Pp`, `pP`, `Ap`) | `words::WordClass` ("cell" is the lateral cell) |
+| `Token::{Empty, Up, Down, Fixed, Buckled}` | `Token::{Zero, Pos, Neg, Fixed, Pair}` (`+0`, `+a`, `-a`, `*a`, `(+a-b)`) |
+| `k` (number of layers) | `n`; `k` is the period of a periodic stack |
+| `cells::period` | `words::minimal_period` |
+| "symmetry module", `StackingMode` | `Spec` |
+
+**Changed order of tokens.** Chains are compared as in Strata
+(`chainLexLe`): tokens by `+0 < +a < -a < *a < (+a-b)`, then by atoms.
+Canonical representatives therefore differ from v0.1 (the orbits and
+counts do not).
+
+**Fixed.** `(-k+l)` was read as two atoms `-k`, `+l`; a pair may now be
+written in either order and is stored as `(+a-b)`.
+
+### New
+
+- **Core (`laminar-core`)**: finite groups from a multiplication, classes
+  of subgroups and the table of marks; `ColumnarSpec` and flip specs;
+  `RowSystem` (generated rows, kinds); κ, orbit, stabilizer; enumeration
+  by canonical augmentation (parallel); exact counting (`BigUint`) by
+  profiles: Burnside, fixed points by class, marks, orbit types, achiral
+  materials and chiral pairs; adjacency rules counted by walks; periodic
+  chains (polytypes, Barlow `D_k ×_ε G` and polar `C_k × G⁺`);
+  heterostacks counted by composition polynomials.
+- **Instances**: JAM (8 options), square (`sq:adjP`, …), rectangle
+  (`rect:longP`, …), PbO type (`pbo:fese`, `pbo:janus`, `pbo:fete`),
+  close packing (`cp`).
+- **Syntaxes**: rows (Laminar: `+0*j(+k-k)/*j+0(+k-k)`), columns (JAM:
+  `+0*j/*j+0/(+k-k)(+k-k)`), positions (close packing: `ABAC`).
+- **CLI**: `chain` (one chain: both syntaxes, κ, stabilizer, chirality,
+  export), `orbit` (every chain of the material, with the group elements),
+  `count`, `group`, `polytypes`, `hetero`; `--option` takes every instance,
+  `--atoms Mo,S` names the atoms, `--syntax/--to` choose the syntax;
+  exact counts at any `n`.
+- **IO**: square and rectangular lattices; POSCAR and extended XYZ besides
+  CIF; planar specs place `+a` in the plane; element-like atom names need
+  no species map.
+- **Python**: `Instance`, `Chain` (with `orbit()`, `stabilizer()`,
+  `export()`), exact Python ints for counts.
+
+### Validation
+
+- Every number of Strata's export (`tests/data/strata-jam.json`): the
+  classes and table of marks of `S₃ × ℤ/2`; for the 8 options and
+  `n = 2..16`: materials, Burnside sums, fixed points by class, marks,
+  orbit types, achiral counts, chiral pairs (by counting for every `n`,
+  by enumeration for small `n`, fixed points by brute force element by
+  element); heterostacks `n = 1..16`; close-packed stacks `n = 1..16`
+  and polytypes `k = 1..16`.
+- Square, rectangle and PbO type: relations proved in Strata (equal
+  profiles, `card_orbits_vertical`), Burnside = enumeration, and Strata's
+  closed forms (to be replaced by exported values).
+- 110 Rust tests + 27 Python tests; parity with the published tables
+  37/37; pymatgen validation 12/12.
 
 ---
 

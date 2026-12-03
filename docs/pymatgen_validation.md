@@ -1,5 +1,10 @@
 # pymatgen external validation
 
+> Measured on v0.1.0, before the rebuild on Strata (`kappa_fast`,
+> `augment_to(n, option)` are the v0.1 names; see `spec/CHANGELOG.md`).
+> The v0.2 benchmarks are `cargo bench -p laminar-core` (`canon`, `augment`);
+> the pymatgen validation is rerun by `experiments/validate_vs_pymatgen.py`.
+
 **Date:** 2026-10-28
 **Laminar version:** 0.1.0-alpha.4
 **pymatgen version:** 2026.10.24 (pymatgen-core 2026.10.16)
