@@ -34,7 +34,7 @@ fn data() -> Value {
 }
 
 fn big(v: &Value) -> BigUint {
-    BigUint::from(v.as_u64().expect("a natural number"))
+    v.to_string().parse().expect("a natural number")
 }
 
 fn usize_of(v: &Value) -> usize {

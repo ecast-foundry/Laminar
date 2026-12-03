@@ -10,7 +10,7 @@ use serde::Serialize;
 use laminar_core::canonical::stabilizer;
 use laminar_core::subgroups::class_of;
 use laminar_core::{Chain, Elt, Instance, InstanceId, RowChain, Spec, Syntax};
-use laminar_io::{export, placement_of, Format, Mode, ReferenceCell};
+use laminar_io::{export, placement_of, to_sandwich, Format, Mode, ReferenceCell};
 
 use crate::config::Config;
 
@@ -200,7 +200,8 @@ pub fn stabilizer_info(inst: &Instance, c: &[u16]) -> StabilizerInfo {
 /// Where structures go.
 #[derive(Args, Debug, Clone, Default)]
 pub struct ExportArgs {
-    /// Output: stdout, jam (a text file of chains), cif, poscar, xyz.
+    /// Output: stdout, jam (a text file of chains), cif, poscar, xyz, or
+    /// sandwich (the material for a viewer: its group, motions and orbit).
     #[arg(short = 'e', long, value_name = "FORMAT")]
     pub export: Option<String>,
 
@@ -213,7 +214,7 @@ pub struct ExportArgs {
     pub reference_cell: Option<PathBuf>,
 
     /// Write each structure as a slab: its layers and vacuum above and
-    /// below (the default for open stacks: chain, orbit, sandwich).
+    /// below (the default for open stacks: chain, orbit, materials).
     #[arg(long, conflicts_with = "bulk")]
     pub slab: bool,
 
@@ -231,7 +232,28 @@ pub enum Target {
     /// A text file with one chain per line.
     Jam,
     /// Structure files.
-    Structure(Format),
+    Structure(Written),
+}
+
+/// What a structure file holds: one structure (CIF, POSCAR, XYZ), or the
+/// whole material for a viewer (`.sandwich`: the group, its motions and the
+/// orbit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// One structure.
+    File(Format),
+    /// A `.sandwich` file.
+    Sandwich,
+}
+
+impl Written {
+    /// The file extension.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Written::File(f) => f.extension(),
+            Written::Sandwich => "sandwich",
+        }
+    }
 }
 
 impl ExportArgs {
@@ -247,11 +269,12 @@ impl ExportArgs {
         Ok(Some(match s {
             "stdout" => Target::Stdout,
             "jam" | "txt" | "chains" => Target::Jam,
-            other => Target::Structure(Format::parse(other).ok_or_else(|| {
+            "sandwich" => Target::Structure(Written::Sandwich),
+            other => Target::Structure(Written::File(Format::parse(other).ok_or_else(|| {
                 format!(
-                    "unsupported export format: {other} (available: stdout, jam, cif, poscar, xyz)"
+                    "unsupported export format: {other} (available: stdout, jam, cif, poscar, xyz, sandwich)"
                 )
-            })?),
+            })?)),
         }))
     }
 
@@ -303,24 +326,27 @@ impl ExportArgs {
     }
 }
 
-/// Writes one chain as a structure, as a slab or as bulk.
+/// Writes one chain as a structure (or its material, for `.sandwich`), as
+/// a slab or as bulk.
 pub fn structure(
     inst: &Instance,
     cell: &ReferenceCell,
     c: &[u16],
     mode: Mode,
-    format: Format,
+    written: Written,
     title: &str,
 ) -> Result<String> {
-    let chain = inst.rows.decode(c);
-    Ok(export(
-        &chain,
-        cell,
-        placement_of(inst.rows.spec()),
-        mode,
-        format,
-        title,
-    )?)
+    match written {
+        Written::File(format) => Ok(export(
+            &inst.rows.decode(c),
+            cell,
+            placement_of(inst.rows.spec()),
+            mode,
+            format,
+            title,
+        )?),
+        Written::Sandwich => Ok(to_sandwich(inst, cell, c, mode, title)?),
+    }
 }
 
 /// A file-name-safe version of an option name (`sq:adjP` → `sq-adjP`).

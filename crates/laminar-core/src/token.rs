@@ -11,6 +11,13 @@
 //! | `Neg(a)`  | `-a`     | `a` below the plane                     |
 //! | `Fixed(a)`| `*a`     | `a` in the plane                        |
 //! | `Pair(a,b)`| `(+a-b)`| `a` above and `b` below                 |
+//! | `Shift(a,d)`| `*a@+x`| `a` in the plane, displaced along `d`   |
+//!
+//! `Shift` is the displacement slot of the PbO-type cell (Strata,
+//! `Instances/PbO/Displacements.lean`, `Disp.lat i`): an atom in the plane
+//! displaced along one of the four in-plane directions
+//! `0 = +x, 1 = +y, 2 = −x, 3 = −y` ([`Dir`]). The vertical reflection fixes
+//! it; the in-plane part of a symmetry turns the direction ([`Token::turn`]).
 //!
 //! The same alphabet serves every built-in cell: JAM, the square,
 //! rectangular and PbO-type cells with vertical slots (Strata,
@@ -30,6 +37,32 @@ use std::sync::Arc;
 /// The name of a species, e.g. `Mo`, `S`, or a placeholder letter `j`.
 pub type Atom = Arc<str>;
 
+/// An in-plane direction of the square lattice: `0 = +x`, `1 = +y`,
+/// `2 = −x`, `3 = −y` (Strata's `Disp.lat i`, `i : ZMod 4`). `D₄` acts on
+/// them as on the four corners of the square (`d4Perm`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Dir(pub u8);
+
+impl Dir {
+    /// The four directions.
+    pub const ALL: [Dir; 4] = [Dir(0), Dir(1), Dir(2), Dir(3)];
+
+    /// `+x`, `+y`, `-x`, `-y`.
+    pub fn name(self) -> &'static str {
+        ["+x", "+y", "-x", "-y"][self.0 as usize % 4]
+    }
+
+    /// Reads `+x`, `+y`, `-x`, `-y`.
+    pub fn parse(s: &str) -> Option<Dir> {
+        Dir::ALL.into_iter().find(|d| d.name() == s)
+    }
+
+    /// The unit vector, in lattice axes.
+    pub fn vector(self) -> (f64, f64) {
+        [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)][self.0 as usize % 4]
+    }
+}
+
 /// A token of the alphabet.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Token {
@@ -43,6 +76,8 @@ pub enum Token {
     Fixed(Atom),
     /// `(+a-b)`: `a` above and `b` below the plane.
     Pair(Atom, Atom),
+    /// `*a@d`: species `a` in the plane, displaced along `d`.
+    Shift(Atom, Dir),
 }
 
 impl Token {
@@ -62,6 +97,18 @@ impl Token {
     pub fn pair(a: &str, b: &str) -> Token {
         Token::Pair(a.into(), b.into())
     }
+    /// `*a@d`.
+    pub fn shift(a: &str, d: Dir) -> Token {
+        Token::Shift(a.into(), d)
+    }
+
+    /// The in-plane part of a symmetry: direction `i` goes to `dirs[i]`.
+    pub fn turn(&self, dirs: &[u8; 4]) -> Token {
+        match self {
+            Token::Shift(a, d) => Token::Shift(a.clone(), Dir(dirs[d.0 as usize % 4])),
+            t => t.clone(),
+        }
+    }
 
     /// The vertical reflection (`Token.sign`): `+a ↔ -a`,
     /// `(+a-b) ↦ (+b-a)`, `+0` and `*a` fixed. An involution.
@@ -72,10 +119,14 @@ impl Token {
             Token::Neg(a) => Token::Pos(a.clone()),
             Token::Fixed(a) => Token::Fixed(a.clone()),
             Token::Pair(a, b) => Token::Pair(b.clone(), a.clone()),
+            Token::Shift(a, d) => Token::Shift(a.clone(), *d),
         }
     }
 
-    /// Strata's `tokenUnitRank`: `zero 0 < pos 1 < neg 2 < fixed 3 < pair 4`.
+    /// Strata's `tokenUnitRank`: `zero 0 < pos 1 < neg 2 < fixed 3 < pair 4`;
+    /// displaced atoms last (`shift 5`, then the direction): Strata exports
+    /// no canonical forms for the displacement cell, so this order is
+    /// Laminar's.
     pub fn rank(&self) -> u8 {
         match self {
             Token::Zero => 0,
@@ -83,6 +134,7 @@ impl Token {
             Token::Neg(_) => 2,
             Token::Fixed(_) => 3,
             Token::Pair(..) => 4,
+            Token::Shift(..) => 5,
         }
     }
 
@@ -90,8 +142,16 @@ impl Token {
     pub fn atoms(&self) -> Vec<&Atom> {
         match self {
             Token::Zero => vec![],
-            Token::Pos(a) | Token::Neg(a) | Token::Fixed(a) => vec![a],
+            Token::Pos(a) | Token::Neg(a) | Token::Fixed(a) | Token::Shift(a, _) => vec![a],
             Token::Pair(a, b) => vec![a, b],
+        }
+    }
+
+    /// The direction of a displaced atom.
+    pub fn dir(&self) -> Option<Dir> {
+        match self {
+            Token::Shift(_, d) => Some(*d),
+            _ => None,
         }
     }
 
@@ -108,6 +168,7 @@ impl Token {
             Token::Neg(a) => Token::Neg(f(a)),
             Token::Fixed(a) => Token::Fixed(f(a)),
             Token::Pair(a, b) => Token::Pair(f(a), f(b)),
+            Token::Shift(a, d) => Token::Shift(f(a), *d),
         }
     }
 }
@@ -123,6 +184,7 @@ impl Ord for Token {
         self.rank()
             .cmp(&other.rank())
             .then_with(|| self.atoms().cmp(&other.atoms()))
+            .then_with(|| self.dir().cmp(&other.dir()))
     }
 }
 
@@ -134,6 +196,7 @@ impl fmt::Display for Token {
             Token::Neg(a) => write!(f, "-{a}"),
             Token::Fixed(a) => write!(f, "*{a}"),
             Token::Pair(a, b) => write!(f, "(+{a}-{b})"),
+            Token::Shift(a, d) => write!(f, "*{a}@{}", d.name()),
         }
     }
 }
@@ -151,6 +214,8 @@ pub enum TokenError {
     UnclosedParen(usize),
     /// The inside of `( … )` is not `+a-b` or `-b+a`.
     InvalidPair(String),
+    /// `@` not followed by `+x`, `+y`, `-x` or `-y`.
+    InvalidDir(usize),
 }
 
 impl fmt::Display for TokenError {
@@ -162,6 +227,9 @@ impl fmt::Display for TokenError {
             TokenError::UnclosedParen(i) => write!(f, "unclosed '(' at {i}"),
             TokenError::InvalidPair(s) => {
                 write!(f, "invalid pair token ({s}): expected (+a-b) or (-b+a)")
+            }
+            TokenError::InvalidDir(i) => {
+                write!(f, "invalid direction at {i}: expected @+x, @+y, @-x or @-y")
             }
         }
     }
@@ -186,7 +254,8 @@ fn read_atom(s: &str) -> &str {
 /// `*Mo+0(+S-S)`. Atom names are runs of letters, digits and `_`, so both
 /// Laminar's placeholders (`+j`) and species (`*Mo`) are read. `+0` is the
 /// empty token; a pair may be written `(+a-b)` or `(-b+a)`. Spaces are
-/// ignored.
+/// ignored. An atom in the plane displaced along a direction is `*a@+x`
+/// (`+x`, `+y`, `-x`, `-y`).
 pub fn parse_tokens(s: &str) -> Result<Vec<Token>, TokenError> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -205,8 +274,17 @@ pub fn parse_tokens(s: &str) -> Result<Vec<Token>, TokenError> {
                     ('-', a) => Token::neg(a),
                     (_, a) => Token::fixed(a),
                 };
-                out.push(t);
                 i += 1 + name.len();
+                if c == '*' && s[i..].starts_with('@') {
+                    let d = s
+                        .get(i + 1..i + 3)
+                        .and_then(Dir::parse)
+                        .ok_or(TokenError::InvalidDir(i))?;
+                    out.push(Token::shift(name, d));
+                    i += 3;
+                } else {
+                    out.push(t);
+                }
             }
             '(' => {
                 let end = s[i..].find(')').ok_or(TokenError::UnclosedParen(i))? + i;
@@ -263,6 +341,20 @@ mod tests {
         // A pair written with the lower atom first.
         assert_eq!(parse_tokens("(-k+l)").unwrap(), vec![Token::pair("l", "k")]);
         assert_eq!(format_tokens(&parse_tokens("+0-j+k").unwrap()), "+0-j+k");
+    }
+
+    #[test]
+    fn displaced_atoms() {
+        let ts = parse_tokens("*Fe@+x+Se*Fe@-x-Se").unwrap();
+        assert_eq!(ts[0], Token::shift("Fe", Dir(0)));
+        assert_eq!(ts[2], Token::shift("Fe", Dir(2)));
+        assert_eq!(format_tokens(&ts), "*Fe@+x+Se*Fe@-x-Se");
+        assert_eq!(ts[0].sign(), ts[0]);
+        assert_eq!(ts[0].turn(&[1, 2, 3, 0]), Token::shift("Fe", Dir(1)));
+        assert!(Token::fixed("Fe") < ts[0] && ts[0] < ts[2]);
+        assert!(parse_tokens("*Fe@x").is_err());
+        assert!(parse_tokens("*Fe@+z").is_err());
+        assert!(parse_tokens("+Fe@+x").is_err());
     }
 
     #[test]

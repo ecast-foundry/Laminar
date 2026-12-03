@@ -433,7 +433,7 @@ laminar sample --n K --option OPT --steps N --burn-in M --seed S
                 [-e jam|cif|stdout] [--output DIR] [--reference-cell FILE]
 ```
 
-Output: same format as `sandwich` (chains or files), plus diagnostics
+Output: same format as `materials` (chains or files), plus diagnostics
 block if `--diagnostics`.
 
 ---

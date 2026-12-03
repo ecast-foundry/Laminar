@@ -8,8 +8,8 @@ import laminar
 print(f"Laminar version: {laminar.__version__}")
 
 # 1. Count materials (exact, by Burnside; any n)
-print(f"\nPL n=6: {laminar.sandwich(n=6, option='PL', count=True)} materials")
-print(f"Janus1T n=30: {laminar.sandwich(n=30, option='Janus1T', count=True)} materials")
+print(f"\nPL n=6: {laminar.materials(n=6, option='PL', count=True)} materials")
+print(f"Janus1T n=30: {laminar.materials(n=30, option='Janus1T', count=True)} materials")
 
 # 2. The materials of n layers, one canonical chain each, in both syntaxes
 oneh = laminar.Instance("OneH", atoms=["Mo", "S"])

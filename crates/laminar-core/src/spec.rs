@@ -105,30 +105,75 @@ pub struct ElementClass {
 }
 
 /// How one group element acts on the tokens of [`Token`].
+///
+/// Always a vertical part (identity or the sign `+a ↔ −a`) and an in-plane
+/// part that turns the directions of displaced atoms (`*a@d`, the
+/// displacement cell). Values are normalized: an in-plane part that keeps
+/// every direction is written [`TokenMap::Identity`] or [`TokenMap::Sign`],
+/// so equal maps compare equal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TokenMap {
     /// Tokens are kept.
     Identity,
     /// The vertical reflection `Token::sign`.
     Sign,
+    /// Direction `i` goes to `dirs[i]`, then the sign if `sign`
+    /// (Strata's `dispSmul`: `D₄` on the directions, `m_z` on `±z`).
+    Turn {
+        /// The permutation of the directions `+x, +y, −x, −y`.
+        dirs: [u8; 4],
+        /// Whether `+a ↔ −a` too.
+        sign: bool,
+    },
 }
 
+const KEEP_DIRS: [u8; 4] = [0, 1, 2, 3];
+
 impl TokenMap {
+    /// The map from its parts, normalized.
+    pub fn from_parts(dirs: [u8; 4], sign: bool) -> TokenMap {
+        match (dirs == KEEP_DIRS, sign) {
+            (true, false) => TokenMap::Identity,
+            (true, true) => TokenMap::Sign,
+            (false, sign) => TokenMap::Turn { dirs, sign },
+        }
+    }
+
+    /// The parts: the permutation of the directions and the sign.
+    pub fn parts(self) -> ([u8; 4], bool) {
+        match self {
+            TokenMap::Identity => (KEEP_DIRS, false),
+            TokenMap::Sign => (KEEP_DIRS, true),
+            TokenMap::Turn { dirs, sign } => (dirs, sign),
+        }
+    }
+
+    /// Whether the map exchanges `+a` and `−a`.
+    pub fn signs(self) -> bool {
+        self.parts().1
+    }
+
     /// Applies the map.
     pub fn apply(self, t: &Token) -> Token {
         match self {
             TokenMap::Identity => t.clone(),
             TokenMap::Sign => t.sign(),
+            TokenMap::Turn { dirs, sign } => {
+                let t = t.turn(&dirs);
+                if sign {
+                    t.sign()
+                } else {
+                    t
+                }
+            }
         }
     }
 
     /// The composition `self ∘ other`.
     pub fn compose(self, other: TokenMap) -> TokenMap {
-        if self == other {
-            TokenMap::Identity
-        } else {
-            TokenMap::Sign
-        }
+        let (d1, s1) = self.parts();
+        let (d2, s2) = other.parts();
+        TokenMap::from_parts(std::array::from_fn(|i| d1[d2[i] as usize]), s1 ^ s2)
     }
 }
 

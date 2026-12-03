@@ -8,7 +8,7 @@ use laminar_core::canonical::orbit;
 
 use crate::common::{
     element_name, file_stem, metadata, read_chain, stabilizer_info, structure, write_chain,
-    write_file, ExportArgs, InstanceArgs, Metadata, Result, StabilizerInfo, Target,
+    write_file, ExportArgs, InstanceArgs, Metadata, Result, StabilizerInfo, Target, Written,
 };
 use crate::config::Config;
 use laminar_io::Mode;
@@ -101,15 +101,36 @@ pub fn run(args: OrbitArgs, cfg: &Config) -> Result<()> {
             let dir = args.export.output_dir(cfg, what)?;
             let cell = args.export.reference_cell(cfg, what)?;
             let mode = args.export.mode(Mode::Slab);
-            for (i, (m, om)) in members.iter().zip(out_members.iter_mut()).enumerate() {
+            // One `.sandwich` file holds the whole orbit.
+            if format == Written::Sandwich {
                 let title = format!(
-                    "{name} orbit member {i} {}",
-                    write_chain(&inst, &m.chain, laminar_core::Syntax::Rows)?
+                    "{name} {}",
+                    write_chain(&inst, &c, laminar_core::Syntax::Rows)?
                 );
-                let s = structure(&inst, &cell, &m.chain, mode, format, &title)?;
-                om.file = Some(write_file(&dir.join(format!("member_{i:04}.{what}")), &s)?);
+                let s = structure(&inst, &cell, &c, mode, format, &title)?;
+                let f = write_file(
+                    &dir.join(format!(
+                        "orbit_{}_n{}.sandwich",
+                        file_stem(&name),
+                        chain.n()
+                    )),
+                    &s,
+                )?;
+                if !args.json {
+                    eprintln!("[laminar] wrote {f}");
+                    return Ok(());
+                }
+            } else {
+                for (i, (m, om)) in members.iter().zip(out_members.iter_mut()).enumerate() {
+                    let title = format!(
+                        "{name} orbit member {i} {}",
+                        write_chain(&inst, &m.chain, laminar_core::Syntax::Rows)?
+                    );
+                    let s = structure(&inst, &cell, &m.chain, mode, format, &title)?;
+                    om.file = Some(write_file(&dir.join(format!("member_{i:04}.{what}")), &s)?);
+                }
             }
-            if !args.json {
+            if !args.json && format != Written::Sandwich {
                 eprintln!(
                     "[laminar] wrote {} {what} files to {}",
                     members.len(),

@@ -9,7 +9,7 @@ use laminar_core::{BigUint, Spec};
 
 use crate::common::{metadata, parse_range, InstanceArgs, Metadata, Result};
 use crate::config::Config;
-use crate::sandwich::json_count;
+use crate::materials::json_count;
 
 #[derive(Args, Debug)]
 pub struct CountArgs {

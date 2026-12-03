@@ -8,7 +8,7 @@
 //! | hexagonal (JAM) | `PL`, `BPL`, `BU`, `BBU`, `OneH`, `OneT`, `Janus1H`, `Janus1T` (or `jam:…`, `1`…`8`) | `S₃ × ℤ/2`, 12 |
 //! | square | `sq:adjP`, `sq:diagP`, `sq:adjB`, `sq:diagB` | `D₄ × ℤ/2`, 16 |
 //! | rectangular | `rect:longP`, `rect:shortP`, `rect:diagP`, `rect:longB`, `rect:shortB`, `rect:diagB` | `D₂ × ℤ/2`, 8 |
-//! | PbO type | `pbo:fese`, `pbo:janus`, `pbo:fete` | order 64 |
+//! | PbO type | `pbo:fese`, `pbo:janus`, `pbo:fete`; displaced: `pbo:polar`, `pbo:antipolar` | order 64 |
 //! | close packing | `cp` (adjacent layers differ) | `S₃ × ℤ/2`, 12 |
 
 pub mod close_packed;

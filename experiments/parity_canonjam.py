@@ -48,7 +48,7 @@ def run_laminar(option: str, n: int) -> int:
             f"    cargo build --release -p laminar-cli"
         )
     out = subprocess.check_output(
-        [str(BIN), "--no-config", "sandwich", "-o", option, "-n", str(n), "-q", "--by", "enumeration"],
+        [str(BIN), "--no-config", "materials", "-o", option, "-n", str(n), "-q", "--by", "enumeration"],
         text=True,
     ).strip()
     return int(out)

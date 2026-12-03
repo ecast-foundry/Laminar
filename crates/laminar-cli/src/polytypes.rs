@@ -11,10 +11,10 @@ use laminar_core::{InstanceId, Syntax};
 
 use crate::common::{
     file_stem, metadata, parse_range, structure, write_chain, write_file, ExportArgs, InstanceArgs,
-    Metadata, Result, Target,
+    Metadata, Result, Target, Written,
 };
 use crate::config::Config;
-use crate::sandwich::json_count;
+use crate::materials::json_count;
 use laminar_io::Mode;
 
 #[derive(Args, Debug)]
@@ -97,6 +97,11 @@ pub fn run(args: PolytypesArgs, cfg: &Config) -> Result<()> {
     // Structures: one file per polytype, bulk unless --slab.
     let export = match args.export.target(cfg, None)? {
         None => None,
+        Some(Target::Structure(Written::Sandwich)) => {
+            return Err(
+                "polytypes: -e sandwich is for open stacks (its group is G, not D_k × G)".into(),
+            );
+        }
         Some(Target::Structure(format)) => {
             if args.count {
                 return Err("-e with --count: there are no polytypes to write".into());

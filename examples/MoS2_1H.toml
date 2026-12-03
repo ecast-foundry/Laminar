@@ -1,12 +1,12 @@
 # Reference cell for MoS2 in the 1H phase (hexagonal lattice).
 #
 # Used with:
-#   laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+#   laminar materials -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
 #   laminar chain "+0*j(+k-k)/*j+0(+k-k)" -o OneH -e poscar --reference-cell examples/MoS2_1H.toml
 #
 # a = 3.16 Å; the spacing of the layers comes from bulk 2H-MoS2: c = 12.30 Å
 # for two layers, d = c / layers = 6.15 Å (or write d = 6.15 directly).
-# Open stacks (chain, orbit, sandwich) are written as slabs with `vacuum` Å
+# Open stacks (chain, orbit, materials) are written as slabs with `vacuum` Å
 # between their images; polytypes (and --bulk) as periodic crystals,
 # c = n·d. species_map turns the placeholder atoms j, k, l into elements;
 # it is not needed when the atoms are named with --atoms Mo,S.

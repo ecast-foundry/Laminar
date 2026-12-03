@@ -234,7 +234,7 @@ fn orbit_in_columns_chains_only() {
 }
 
 #[test]
-fn count_table_matches_sandwich() {
+fn count_table_matches_materials() {
     let j = json(&["count", "-o", "BU", "-n", "2..5", "--types", "--json"]);
     let v = j["values"].as_array().unwrap();
     assert_eq!(v.len(), 4);
@@ -279,4 +279,102 @@ fn group_of_jam() {
     assert_eq!(j["q"], 12);
     assert_eq!(j["subgroup_classes"].as_array().unwrap().len(), 10);
     assert_eq!(j["element_classes"][3]["name"], "tau_v");
+}
+
+#[test]
+fn sandwich_files_hold_the_material() {
+    use std::io::Write;
+    let mut cell = tempfile::NamedTempFile::new().unwrap();
+    writeln!(
+        cell,
+        "a = 3.16\nd = 6.15\nz_up = 1.56\nz_down = -1.56\n[species_map]\nj = \"Mo\"\nk = \"S\""
+    )
+    .unwrap();
+    let cell = cell.path().to_str().unwrap().to_string();
+
+    // chain: one file to stdout, the whole orbit inside.
+    let out = laminar()
+        .args([
+            "chain",
+            "*j+0(+k-k)/+0*j(+k-k)",
+            "-o",
+            "OneH",
+            "-e",
+            "sandwich",
+        ])
+        .args(["--reference-cell", &cell])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(doc["format"], "sandwich");
+    assert_eq!(
+        doc["material"]["orbit_size"],
+        doc["members"].as_array().unwrap().len()
+    );
+
+    // orbit: one file; materials: one per material.
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path().to_str().unwrap();
+    let ok = |args: &[&str]| {
+        let out = laminar().args(args).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    ok(&[
+        "orbit",
+        "*j+0(+k-k)/+0*j(+k-k)",
+        "-o",
+        "OneH",
+        "-e",
+        "sandwich",
+        "--output",
+        d,
+        "--reference-cell",
+        &cell,
+    ]);
+    assert_eq!(std::fs::read_dir(d).unwrap().count(), 1);
+    let dir2 = tempfile::tempdir().unwrap();
+    let d2 = dir2.path().to_str().unwrap();
+    ok(&[
+        "materials",
+        "-o",
+        "OneH",
+        "-n",
+        "2",
+        "-e",
+        "sandwich",
+        "--output",
+        d2,
+        "--reference-cell",
+        &cell,
+    ]);
+    // OneH has 5 materials of two layers.
+    assert_eq!(std::fs::read_dir(d2).unwrap().count(), 5);
+
+    // polytypes: not an open stack.
+    let out = laminar()
+        .args([
+            "polytypes",
+            "-o",
+            "OneH",
+            "-k",
+            "2",
+            "-e",
+            "sandwich",
+            "--output",
+            d2,
+            "--reference-cell",
+            &cell,
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
 }

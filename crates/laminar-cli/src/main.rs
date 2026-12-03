@@ -7,10 +7,10 @@ mod config;
 mod count;
 mod group;
 mod hetero;
+mod materials;
 mod modules;
 mod orbit;
 mod polytypes;
-mod sandwich;
 
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
@@ -37,7 +37,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// The materials of n layers: one canonical chain each (or their count).
-    Sandwich(sandwich::SandwichArgs),
+    Materials(materials::MaterialsArgs),
     /// One chain: both syntaxes, canonical form, stabilizer, chirality; export it.
     Chain(chain::ChainArgs),
     /// Every chain of the material of a chain, with the group elements.
@@ -70,7 +70,7 @@ fn main() -> ExitCode {
         config::Config::load()
     };
     let result = match cli.command {
-        Commands::Sandwich(args) => sandwich::run(args, &cfg),
+        Commands::Materials(args) => materials::run(args, &cfg),
         Commands::Chain(args) => chain::run(args, &cfg),
         Commands::Orbit(args) => orbit::run(args, &cfg),
         Commands::Compare(args) => compare::run(args, &cfg),

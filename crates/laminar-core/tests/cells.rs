@@ -24,10 +24,12 @@
 use laminar_core::augment::count_by_enumeration;
 use laminar_core::canonical::kappa;
 use laminar_core::counting::{achiral, chiral_pairs, orbits, profiles};
-use laminar_core::instances::pbo::PboOption;
+use std::sync::Arc;
+
+use laminar_core::instances::pbo::{pbo_lateral_spec, PboOption};
 use laminar_core::instances::square::{RectOption, SqOption};
 use laminar_core::instances::InstanceId;
-use laminar_core::{BigUint, ColumnarSpec, RowSystem, Spec};
+use laminar_core::{BigUint, ColumnarSpec, Dir, RowSystem, Spec, Token};
 use serde_json::Value;
 
 fn data() -> Value {
@@ -36,6 +38,12 @@ fn data() -> Value {
 
 fn nat(v: &Value) -> u64 {
     v.as_u64().expect("a natural number")
+}
+
+/// A count, which may pass `u64` (`64 · N` for `n = 16`): JSON numbers are
+/// read exactly (`arbitrary_precision`).
+fn big(v: &Value) -> BigUint {
+    v.to_string().parse().expect("a natural number")
 }
 
 /// The row system and base row of a non-JAM option named as in the JSON
@@ -72,6 +80,53 @@ fn pbo_fese_counts_as_square_adjacent_planar() {
     let adj = SqOption::AdjP.row_system(None).unwrap();
     for n in 1..=24 {
         assert_eq!(orbits(&fese, n), orbits(&adj, n), "n={n}");
+    }
+}
+
+/// `c2z_moves`: on the displacement cell `C₂z` fixes every site and still
+/// moves atoms, `*Fe@+x ↦ *Fe@-x`.
+#[test]
+fn pbo_c2z_moves_displaced_atoms() {
+    let spec = pbo_lateral_spec();
+    let c2z = spec.group().by_label("(r0,r2)").expect("C2z");
+    assert!(spec.site_act(c2z).iter().enumerate().all(|(j, &s)| j == s));
+    assert!(!spec.flips(c2z));
+    assert_eq!(
+        spec.token_act(c2z, &Token::shift("Fe", Dir(0))),
+        Token::shift("Fe", Dir(2))
+    );
+}
+
+/// `polar_not_antipolar` and `orbits_antipolar_eq`: the antipolar layer is
+/// not a polar one seen otherwise, yet both count alike for every `n`.
+#[test]
+fn pbo_polar_and_antipolar_differ_and_count_alike() {
+    let polar = PboOption::Polar.row_system().unwrap();
+    let antipolar = PboOption::Antipolar.row_system().unwrap();
+    assert_eq!((polar.q(), antipolar.q()), (16, 16));
+    assert!(!polar.rows().contains(&PboOption::Antipolar.base_row()));
+    for n in 1..=24 {
+        assert_eq!(orbits(&polar, n), orbits(&antipolar, n), "n={n}");
+    }
+}
+
+/// `card_orbits_vertRows`: the vertical layers, read in the displacement
+/// cell, count as in the vertical cell.
+#[test]
+fn pbo_vertical_layers_count_alike_in_the_displacement_cell() {
+    for o in [PboOption::FeSe, PboOption::Janus, PboOption::FeTe] {
+        let vertical = o.row_system().unwrap();
+        let lateral =
+            RowSystem::generated(Arc::new(pbo_lateral_spec()), vec![o.base_row()]).unwrap();
+        assert_eq!(vertical.q(), lateral.q(), "{}", o.name());
+        for n in 1..=16 {
+            assert_eq!(
+                orbits(&vertical, n),
+                orbits(&lateral, n),
+                "{} n={n}",
+                o.name()
+            );
+        }
     }
 }
 
@@ -169,20 +224,16 @@ fn cells_match_strata() {
             for v in opt["values"].as_array().unwrap() {
                 let n = nat(&v["n"]) as usize;
                 let o = orbits(&rs, n);
-                assert_eq!(o, BigUint::from(nat(&v["orbits"])), "{name} n={n}");
+                assert_eq!(o, big(&v["orbits"]), "{name} n={n}");
                 assert_eq!(
                     o * BigUint::from(order),
-                    BigUint::from(nat(&v["burnside_sum"])),
+                    big(&v["burnside_sum"]),
                     "{name} n={n}: Burnside sum"
                 );
-                assert_eq!(
-                    achiral(&rs, n),
-                    BigUint::from(nat(&v["achiral"])),
-                    "{name} n={n}: achiral"
-                );
+                assert_eq!(achiral(&rs, n), big(&v["achiral"]), "{name} n={n}: achiral");
                 assert_eq!(
                     chiral_pairs(&rs, n),
-                    BigUint::from(nat(&v["chiral_pairs"])),
+                    big(&v["chiral_pairs"]),
                     "{name} n={n}: chiral pairs"
                 );
             }

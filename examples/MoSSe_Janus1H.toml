@@ -1,6 +1,6 @@
 # Reference cell for Janus MoSSe (1H phase, hexagonal lattice).
 #
-#   laminar sandwich -o Janus1H -n 3 -e cif --output out/ --reference-cell examples/MoSSe_Janus1H.toml
+#   laminar materials -o Janus1H -n 3 -e cif --output out/ --reference-cell examples/MoSSe_Janus1H.toml
 #
 # S and Se sit at different heights above and below the Mo plane, so each
 # has its own height h in [heights]: the atom goes at +h above the plane

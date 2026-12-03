@@ -70,6 +70,61 @@ written in either order and is stored as `(+a-b)`.
 - **Python**: `Instance`, `Chain` (with `orbit()`, `stabilizer()`,
   `export()`), exact Python ints for counts.
 
+### `materials` (was `sandwich`) and the `.sandwich` format
+
+- **BREAKING.** The command `laminar sandwich` is now `laminar materials`,
+  and Python's `laminar.sandwich(...)` is `laminar.materials(...)`, as
+  `Instance.materials(n)` already was. A material is a stack up to
+  symmetry (Strata's `NOTATION.md`). The name *Sandwich* is kept for the
+  viewer.
+- **`.sandwich`** (`docs/sandwich-format.md`) is a JSON file with one
+  material, its group and its orbit:
+  - the elements, classes and product of the group;
+  - the rigid motion of each element, as fractional and Cartesian affine
+    maps named by Hermann–Mauguin symbol (`laminar_io::isometries`);
+  - the cell;
+  - every chain of the orbit, with its atoms (layer, site, token).
+
+  It is written by `-e sandwich` in `chain`, `orbit` (one file for the
+  orbit) and `materials` (one per material), and by
+  `Chain.to_sandwich(cell, mode)` in Python.
+- **The promise.** Each motion carries the atoms of the given chain onto
+  those of its image, for every instance, as a slab and as bulk
+  (`laminar-io/tests/sandwich.rs`).
+
+### PbO type with Fe displaced in the plane
+
+Strata: `Instances/PbO/Displacements.lean`, `Lateral.lean` and
+`Chirality.lean`.
+
+- **Alphabet.** `Token::Shift(a, d)`, written `*a@d`, is an atom in the
+  plane displaced along `d ∈ {+x, +y, −x, −y}` ([`Dir`]); `*Fe@+x` is Fe
+  displaced along `+x`. The vertical reflection fixes it. `TokenMap::Turn`
+  turns the directions by the in-plane part of an element.
+- **Spec.** `pbo_lateral_spec()` (`pbo/lateral`, Strata's `lSpec`): the
+  scaffold group of order 64 now acts on the atoms with its whole point
+  group, so `C₂z` fixes the sites and moves `*Fe@+x` to `*Fe@-x`
+  (`c2z_moves`).
+- **Instances.** `pbo:polar` (`*Fe@+x+Se*Fe@+x-Se`) and `pbo:antipolar`
+  (`*Fe@+x+Se*Fe@-x-Se`), with `q = 16`. They are different orbits with the
+  same counts (`orbits_polar`, `orbits_antipolar_eq`): 11, 88, 1232
+  materials for `n = 2, 3, 4`.
+- **Heterostacks.** A PbO heterostack with a displaced kind is read in the
+  displacement cell, where vertical layers count alike
+  (`card_orbits_vertRows`).
+- **Export.** `shift` in the reference cell is the displacement in Å along
+  the lattice axes. V10 requires `shift > 0` and a square or rectangular
+  lattice. In-plane coordinates are written inside the cell.
+- **Validation.** Laminar is checked against Strata in three ways:
+  - the `pbo/lateral` spec element by element (31 tokens);
+  - `pbo:polar` and `pbo:antipolar` against the `cells` block: profile,
+    orbits, achiral counts (`achiral_polar`, `achiral_antipolar`) and
+    chiral pairs for `n = 2..16`;
+  - the geometry test, with displaced atoms.
+
+  The test JSON is read with exact numbers (`arbitrary_precision`),
+  because `64 · N` passes `u64` at `n = 16`.
+
 ### Structures: slab or bulk (BREAKING for reference cells)
 
 The exported structure follows the object Strata counts:
