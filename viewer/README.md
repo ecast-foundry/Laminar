@@ -69,7 +69,12 @@ dimensions, and without flattening anything.
   is reflected in the plane ⊥ `y`. The rotoinversions `-1`, `-4` and `-6`
   are drawn the same way.
 
-The structure stays where the motion leaves it. Its atoms are exactly those
+The structure stays where the motion leaves it, and it does not wander.
+A motion is defined only up to lattice translations, so among them each
+motion (and each layer, in a mirror) takes the one that ends nearest
+*home*, the centre of the patch as first drawn. The structure never ends
+farther than about half a cell from home, however many elements are
+applied; `test/drift.test.mjs` replays 60 random ones on every example. Its atoms are exactly those
 of `g · c`, up to lattice translations, matched atom by atom. The camera
 does not move. *Reacomodar réplicas* redraws the patch inside the cell.
 Each test checks, for every element of every bundled example, that the
