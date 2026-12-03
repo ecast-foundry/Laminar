@@ -479,6 +479,7 @@ version = "0.2.0-dev"
 dependencies = [
  "laminar-core",
  "serde",
+ "serde_json",
  "tempfile",
  "toml",
 ]

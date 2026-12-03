@@ -45,6 +45,6 @@ pub use instances::{Instance, InstanceId};
 pub use row_system::{RowChain, RowError, RowSystem};
 pub use spec::{ColumnarSpec, Spec, TokenMap};
 pub use subgroups::{Subgroup, SubgroupClass};
-pub use token::Token;
+pub use token::{Dir, Token};
 
 pub use num_bigint::BigUint;

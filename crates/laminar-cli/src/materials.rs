@@ -1,4 +1,4 @@
-//! `sandwich`: the materials of `n` layers, one canonical chain each.
+//! `materials`: the materials of `n` layers, one canonical chain each.
 
 use clap::{Args, ValueEnum};
 use serde::Serialize;
@@ -25,7 +25,7 @@ pub enum Method {
 }
 
 #[derive(Args, Debug)]
-pub struct SandwichArgs {
+pub struct MaterialsArgs {
     #[command(flatten)]
     pub instance: InstanceArgs,
 
@@ -74,7 +74,7 @@ struct Material {
 }
 
 #[derive(Serialize)]
-struct SandwichOutput {
+struct MaterialsOutput {
     command: &'static str,
     option: String,
     n: usize,
@@ -112,7 +112,7 @@ pub fn burnside_count(inst: &Instance, n: usize) -> BigUint {
 
 const ENUMERATION_LIMIT: u64 = 10_000_000;
 
-pub fn run(args: SandwichArgs, cfg: &Config) -> Result<()> {
+pub fn run(args: MaterialsArgs, cfg: &Config) -> Result<()> {
     if args.list_options {
         print_options();
         return Ok(());
@@ -127,8 +127,8 @@ pub fn run(args: SandwichArgs, cfg: &Config) -> Result<()> {
         return Err("--layers must be >= 1".into());
     }
     let name = inst.id.name();
-    let base = |mode: &'static str, count: serde_json::Value| SandwichOutput {
-        command: "sandwich",
+    let base = |mode: &'static str, count: serde_json::Value| MaterialsOutput {
+        command: "materials",
         option: name.clone(),
         n,
         mode,

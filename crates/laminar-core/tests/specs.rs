@@ -7,13 +7,17 @@
 //! show equal specs (the adjacent-planar and diagonal-buckled square
 //! options count alike and are not isomorphic); this test does.
 //!
+//! The displacement cell (`pbo/lateral`) has 31 tokens, among them atoms
+//! displaced in the plane (`*Fe@+x`), which `C₂z` moves although it fixes
+//! the sites.
+//!
 //! Elements are matched by their action on the sites and on the layers,
 //! which determines them in JAM and on the square and rectangular cells; on
 //! the PbO-type cell that action is not faithful (`C2z` fixes the sites), so
 //! they are matched by their label `(s,R)·mz`.
 
 use laminar_core::instances::jam::{jam_spec, OptionType};
-use laminar_core::instances::pbo::pbo_spec;
+use laminar_core::instances::pbo::{pbo_lateral_spec, pbo_spec};
 use laminar_core::instances::square::{rect_spec, sq_spec};
 use laminar_core::token::parse_tokens;
 use laminar_core::{ColumnarSpec, Elt, Spec, Token};
@@ -40,6 +44,7 @@ fn spec(name: &str) -> ColumnarSpec {
         "rect/planar" => rect_spec(OptionType::Planar),
         "rect/buckled" => rect_spec(OptionType::Buckled),
         "pbo/vertical" => pbo_spec(),
+        "pbo/lateral" => pbo_lateral_spec(),
         other => panic!("unknown spec {other}"),
     }
 }
@@ -76,7 +81,7 @@ fn matching(spec: &ColumnarSpec, sp: &Value, i: usize) -> Elt {
 fn specs_match_strata() {
     let d = data();
     let specs = d["specs"].as_array().unwrap();
-    assert_eq!(specs.len(), 7);
+    assert_eq!(specs.len(), 8);
     for sp in specs {
         let name = sp["name"].as_str().unwrap();
         let spec = spec(name);

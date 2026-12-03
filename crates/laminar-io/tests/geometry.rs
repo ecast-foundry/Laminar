@@ -9,21 +9,25 @@
 //! - in the plane, the isometry is a point operation `M` of the lattice
 //!   (an integer matrix keeping the metric, found by search, not written by
 //!   hand) followed by a translation `t`, such that site `j` goes to site
-//!   `s_g(j)` modulo the lattice (Strata's `siteAct`);
+//!   `s_g(j)` modulo the lattice (Strata's `siteAct`). Several may move the
+//!   sites alike (on the PbO-type cell, `C₂z` fixes them all, as the
+//!   identity does); one of them must carry the atoms, displaced ones
+//!   (`*a@d`) included;
 //! - vertically, `z ↦ 1 − z` when `g` flips the stack, `z` otherwise, for
 //!   both a slab (open stack, with vacuum) and bulk (period `n`);
 //! - the atoms of `g · c` must be the images of the atoms of `c`, species
 //!   included (Strata's `tokenAct` on the heights: `+a` in the plane for a
 //!   planar spec, `+a ↔ −a` for a buckled one).
 //!
-//! So the site positions realize `D₄` and `D₂` (notes §9), the placement of
+//! So the site positions realize `D₄` and `D₂` (notes §9), the displaced
+//! atoms realize the in-plane part of the PbO-type group, the placement of
 //! `+a` follows the token action (§8), and the heights are mirror images
 //! (V7, or each atom at `±h` of its own, as S and Se of a Janus layer).
 
 use std::collections::HashMap;
 
 use laminar_core::canonical::act;
-use laminar_core::{Chain, ColumnarSpec, InstanceId, RowSystem, Spec, Token};
+use laminar_core::{Chain, ColumnarSpec, InstanceId, RowSystem, Spec};
 use laminar_io::{
     placement_of, Lattice, Mode, Placement, ReferenceCell, ReferenceCellError, Spacing,
     DEFAULT_VACUUM,
@@ -95,20 +99,23 @@ fn same_mod_1(x: f64, y: f64) -> bool {
     (d - d.round()).abs() < EPS
 }
 
-/// An isometry `(M, t)` sending site `j` to site `perm[j]` modulo the lattice.
-fn isometry(lat: &Lattice, ops: &[Mat], perm: &[usize]) -> Option<(Mat, (f64, f64))> {
-    ops.iter().find_map(|m| {
-        let p0 = apply(m, lat.site(0));
-        let q0 = lat.site(perm[0]);
-        let t = (q0.0 - p0.0, q0.1 - p0.1);
-        (0..lat.sites())
-            .all(|j| {
-                let p = apply(m, lat.site(j));
-                let q = lat.site(perm[j]);
-                same_mod_1(p.0 + t.0, q.0) && same_mod_1(p.1 + t.1, q.1)
-            })
-            .then_some((*m, t))
-    })
+/// The isometries `(M, t)` sending site `j` to site `perm[j]` modulo the
+/// lattice.
+fn isometries(lat: &Lattice, ops: &[Mat], perm: &[usize]) -> Vec<(Mat, (f64, f64))> {
+    ops.iter()
+        .filter_map(|m| {
+            let p0 = apply(m, lat.site(0));
+            let q0 = lat.site(perm[0]);
+            let t = (q0.0 - p0.0, q0.1 - p0.1);
+            (0..lat.sites())
+                .all(|j| {
+                    let p = apply(m, lat.site(j));
+                    let q = lat.site(perm[j]);
+                    same_mod_1(p.0 + t.0, q.0) && same_mod_1(p.1 + t.1, q.1)
+                })
+                .then_some((*m, t))
+        })
+        .collect()
 }
 
 /// Atoms as a sorted list of (species, coordinates modulo 1 on a fine grid).
@@ -135,12 +142,7 @@ fn atom_names(rs: &RowSystem<ColumnarSpec>) -> Vec<String> {
     let mut names = Vec::new();
     for row in rs.rows() {
         for t in row {
-            let atoms: Vec<&str> = match t {
-                Token::Zero => vec![],
-                Token::Pos(a) | Token::Neg(a) | Token::Fixed(a) => vec![&**a],
-                Token::Pair(a, b) => vec![&**a, &**b],
-            };
-            for a in atoms {
+            for a in t.atoms().into_iter().map(|a| &**a) {
                 if !names.iter().any(|n: &String| n == a) {
                     names.push(a.to_string());
                 }
@@ -176,6 +178,7 @@ fn cell(id: &InstanceId, rs: &RowSystem<ColumnarSpec>, h: &Heights) -> Reference
         z_down: h.z_down,
         heights: h.own.iter().map(|&(a, x)| (a.to_string(), x)).collect(),
         vacuum: DEFAULT_VACUUM,
+        shift: 0.3,
         species_map,
         lattice: lattice_of(id),
     }
@@ -209,28 +212,38 @@ fn failures(id: &InstanceId, h: &Heights, mode: Mode) -> Vec<String> {
     let mut bad = Vec::new();
     for g in spec.group().elements() {
         let label = spec.group().label(g).to_string();
-        let Some((m, t)) = isometry(&lat, &ops, spec.site_act(g)) else {
+        let candidates = isometries(&lat, &ops, spec.site_act(g));
+        if candidates.is_empty() {
             bad.push(format!("{label}: no isometry of the lattice"));
             continue;
-        };
+        }
         let flips = spec.flips(g);
-        for c in small_chains(rs.q()) {
-            let before = cell
-                .structure(&chain(rs, &c), placement, mode)
-                .expect("valid atoms");
-            let after = cell
-                .structure(&chain(rs, &act(rs, g, &c)), placement, mode)
-                .expect("valid atoms");
-            assert_eq!(before.lengths, after.lengths, "the same cell");
-            let moved = before.atoms.into_iter().map(|a| {
-                let (x, y) = apply(&m, (a.frac[0], a.frac[1]));
-                let z = if flips { 1.0 - a.frac[2] } else { a.frac[2] };
-                (a.species, [x + t.0, y + t.1, z])
-            });
-            if key(moved) != key(after.atoms.into_iter().map(|a| (a.species, a.frac))) {
-                bad.push(format!("{label}: chain {c:?}"));
-                break;
-            }
+        let pairs: Vec<_> = small_chains(rs.q())
+            .into_iter()
+            .map(|c| {
+                let before = cell
+                    .structure(&chain(rs, &c), placement, mode)
+                    .expect("valid atoms");
+                let after = cell
+                    .structure(&chain(rs, &act(rs, g, &c)), placement, mode)
+                    .expect("valid atoms");
+                assert_eq!(before.lengths, after.lengths, "the same cell");
+                (before, after)
+            })
+            .collect();
+        // One rigid motion for every chain.
+        let carries = |(m, t): &(Mat, (f64, f64))| {
+            pairs.iter().all(|(before, after)| {
+                let moved = before.atoms.iter().map(|a| {
+                    let (x, y) = apply(m, (a.frac[0], a.frac[1]));
+                    let z = if flips { 1.0 - a.frac[2] } else { a.frac[2] };
+                    (a.species.clone(), [x + t.0, y + t.1, z])
+                });
+                key(moved) == key(after.atoms.iter().map(|a| (a.species.clone(), a.frac)))
+            })
+        };
+        if !candidates.iter().any(carries) {
+            bad.push(format!("{label}: no rigid motion carries the atoms"));
         }
     }
     bad
@@ -259,7 +272,7 @@ fn site_positions_realize_the_site_group() {
         let ops = point_ops(metric(&lat));
         for g in spec.group().elements() {
             assert!(
-                isometry(&lat, &ops, spec.site_act(g)).is_some(),
+                !isometries(&lat, &ops, spec.site_act(g)).is_empty(),
                 "{}: {}",
                 id.name(),
                 spec.group().label(g)

@@ -4,7 +4,9 @@
 //! `pboSpec`), `Instances/PbO/Vertical.lean` (`vSpec`, `feseRow`,
 //! `janusRow`), `Instances/PbO/Stacks.lean` (`orbits_fese`,
 //! `orbits_janus`), `Instances/PbO/Heterostacks.lean` (`feteRow`,
-//! `feTePoly`, `seTePoly`).
+//! `feTePoly`, `seTePoly`), `Instances/PbO/Displacements.lean` (`lSpec`,
+//! `Disp`), `Instances/PbO/Lateral.lean` (`polarRow`, `antipolarRow`,
+//! `orbits_polar`, `orbits_antipolar_eq`).
 //!
 //! Four sites `0 = (0,0)`, `1 = (½,0)`, `2 = (½,½)`, `3 = (0,½)` of the
 //! small square. An element is a pair `(s, R)` of `D₄ × D₄` (`s` acts on the
@@ -16,8 +18,13 @@
 //! With vertical slots (`vSpec`), only `m_z` acts on the tokens (the
 //! vertical reflection) and it turns the stack over; the tokens are those of
 //! JAM (`L = 1`): Fe in the plane is `*Fe`, Se above `+Se`, below `-Se`.
-//! The model with in-plane displacements (`Lateral.lean`, polar and
-//! antipolar layers) needs another alphabet and is not built here.
+//!
+//! With displacement slots (`lSpec`) the whole point group acts on the
+//! tokens: `R` turns the in-plane directions of displaced atoms (`*Fe@+x`)
+//! and `m_z` exchanges `±z`. Now `C₂z` fixes every site but moves atoms:
+//! `*Fe@+x ↦ *Fe@-x` (`c2z_moves`). The vertical tokens are tokens of this
+//! spec too, with the same action (`vert` is equivariant and injective), so
+//! every vertical row system counts alike in both (`card_orbits_vertRows`).
 
 use std::sync::Arc;
 
@@ -48,16 +55,7 @@ fn ell(d: Dihedral) -> u8 {
 
 /// The PbO-type spec with vertical slots (`vSpec`).
 pub fn pbo_spec() -> ColumnarSpec {
-    let mut elements = Vec::with_capacity(64);
-    for s in Dihedral::all(4) {
-        for rr in Dihedral::all(4) {
-            if ell(s) == chi(rr) {
-                for mz in [false, true] {
-                    elements.push((s, rr, mz));
-                }
-            }
-        }
-    }
+    let elements = elements();
     let group = FiniteGroup::from_elements(
         elements.clone(),
         |a, b| (a.0.mul(b.0, 4), a.1.mul(b.1, 4), a.2 ^ b.2),
@@ -83,7 +81,50 @@ pub fn pbo_spec() -> ColumnarSpec {
         .expect("Strata's pboSpec is a flip spec")
 }
 
-/// The layers of the PbO-type cell with vertical slots.
+/// The group elements `(s, R, m_z)` of the scaffold, in a fixed order.
+fn elements() -> Vec<(Dihedral, Dihedral, bool)> {
+    let mut elements = Vec::with_capacity(64);
+    for s in Dihedral::all(4) {
+        for rr in Dihedral::all(4) {
+            if ell(s) == chi(rr) {
+                for mz in [false, true] {
+                    elements.push((s, rr, mz));
+                }
+            }
+        }
+    }
+    elements
+}
+
+/// The PbO-type spec with displacement slots (`lSpec`): the token action of
+/// `(s, R, m_z)` turns the directions by `R` (`d4Perm R`) and exchanges `±z`
+/// by `m_z` (`dispSmul`).
+pub fn pbo_lateral_spec() -> ColumnarSpec {
+    let elements = elements();
+    let group = FiniteGroup::from_elements(
+        elements.clone(),
+        |a, b| (a.0.mul(b.0, 4), a.1.mul(b.1, 4), a.2 ^ b.2),
+        |a| {
+            let mz = if a.2 { "·mz" } else { "" };
+            format!("({},{}){}", a.0.label(), a.1.label(), mz)
+        },
+    )
+    .expect("the fibre product times <m_z> is a group");
+    let site_act = elements.iter().map(|(s, _, _)| s.perm(4)).collect();
+    let token_act = elements
+        .iter()
+        .map(|&(_, rr, mz)| {
+            let p = rr.perm(4);
+            TokenMap::from_parts(std::array::from_fn(|i| p[i] as u8), mz)
+        })
+        .collect();
+    let flips = elements.iter().map(|&(_, _, mz)| mz).collect();
+    ColumnarSpec::new("pbo/lateral", 4, group, site_act, token_act, flips)
+        .expect("Strata's lSpec is a flip spec")
+}
+
+/// The layers of the PbO-type cell: vertical (FeSe, Janus, FeTe) or with
+/// Fe displaced in the plane (polar, antipolar).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PboOption {
     /// FeSe-type: `[Fe, Se↑, Fe, Se↓]` (`feseRow`), `q = 4`.
@@ -92,11 +133,22 @@ pub enum PboOption {
     Janus,
     /// FeTe: `[Fe, Te↑, Fe, Te↓]` (`feteRow`), `q = 4`.
     FeTe,
+    /// Polar: both Fe displaced along `+x` (`polarRow`), `q = 16`.
+    Polar,
+    /// Antipolar: Fe at `(0,0)` along `+x`, at `(½,½)` along `−x`
+    /// (`antipolarRow`), `q = 16`; another orbit, the same counts.
+    Antipolar,
 }
 
 impl PboOption {
     /// All options.
-    pub const ALL: [PboOption; 3] = [PboOption::FeSe, PboOption::Janus, PboOption::FeTe];
+    pub const ALL: [PboOption; 5] = [
+        PboOption::FeSe,
+        PboOption::Janus,
+        PboOption::FeTe,
+        PboOption::Polar,
+        PboOption::Antipolar,
+    ];
 
     /// The name.
     pub fn name(self) -> &'static str {
@@ -104,6 +156,23 @@ impl PboOption {
             PboOption::FeSe => "fese",
             PboOption::Janus => "janus",
             PboOption::FeTe => "fete",
+            PboOption::Polar => "polar",
+            PboOption::Antipolar => "antipolar",
+        }
+    }
+
+    /// Whether the layer has atoms displaced in the plane (the
+    /// displacement cell, `lSpec`).
+    pub fn is_lateral(self) -> bool {
+        matches!(self, PboOption::Polar | PboOption::Antipolar)
+    }
+
+    /// The spec: `pbo/lateral` for displaced layers, `pbo/vertical` else.
+    pub fn spec(self) -> ColumnarSpec {
+        if self.is_lateral() {
+            pbo_lateral_spec()
+        } else {
+            pbo_spec()
         }
     }
 
@@ -113,6 +182,8 @@ impl PboOption {
             PboOption::FeSe => "*Fe+Se*Fe-Se",
             PboOption::Janus => "*Fe+Se*Fe-Te",
             PboOption::FeTe => "*Fe+Te*Fe-Te",
+            PboOption::Polar => "*Fe@+x+Se*Fe@+x-Se",
+            PboOption::Antipolar => "*Fe@+x+Se*Fe@-x-Se",
         }
     }
 
@@ -123,14 +194,22 @@ impl PboOption {
 
     /// The row system.
     pub fn row_system(self) -> Result<RowSystem<ColumnarSpec>, String> {
-        RowSystem::generated(Arc::new(pbo_spec()), vec![self.base_row()]).map_err(|e| e.to_string())
+        RowSystem::generated(Arc::new(self.spec()), vec![self.base_row()])
+            .map_err(|e| e.to_string())
     }
 }
 
-/// Heterostacks of two PbO-type layers (Strata's `feteGen`, `seTeGen`).
+/// Heterostacks of PbO-type layers (Strata's `feteGen`, `seTeGen`). With a
+/// displaced kind, every kind is read in the displacement cell (vertical
+/// layers embed with the same counts, `card_orbits_vertRows`).
 pub fn hetero_row_system(kinds: &[PboOption]) -> Result<RowSystem<ColumnarSpec>, String> {
+    let spec = if kinds.iter().any(|k| k.is_lateral()) {
+        pbo_lateral_spec()
+    } else {
+        pbo_spec()
+    };
     RowSystem::with_kinds(
-        Arc::new(pbo_spec()),
+        Arc::new(spec),
         kinds
             .iter()
             .map(|k| (k.name().to_string(), vec![k.base_row()]))

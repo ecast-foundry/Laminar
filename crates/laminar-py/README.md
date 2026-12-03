@@ -29,8 +29,8 @@ With Python newer than PyO3 0.22 supports (3.14), set
 import laminar
 
 # Exact counts (Python ints, any size)
-laminar.sandwich(n=6, option="PL", count=True)            # 70
-laminar.sandwich(n=40, option="Janus1T", count=True)      # > 2**64
+laminar.materials(n=6, option="PL", count=True)            # 70
+laminar.materials(n=40, option="Janus1T", count=True)      # > 2**64
 
 # An instance: its group, its rows, its materials
 oneh = laminar.Instance("OneH", atoms=["Mo", "S"])
@@ -73,7 +73,7 @@ atoms = c.to_ase(cell)    # needs ase
 
 | function | returns |
 |---|---|
-| `sandwich(n, option, count=False, syntax=None, atoms=None)` | canonical chains (`list[str]`) or their number (`int`) |
+| `materials(n, option, count=False, syntax=None, atoms=None)` | canonical chains (`list[str]`) or their number (`int`) |
 | `chain(text, option, syntax="rows", atoms=None)` | `Chain` |
 | `orbit(text, option, syntax="rows", to=None, atoms=None)` | `[(text, [elements])]`, κ first |
 | `compare(chains, option, syntax="rows", atoms=None)` | `{equivalent, canonical_keys, orbits}` |

@@ -1,11 +1,11 @@
-//! Integration tests for the `sandwich` command.
+//! Integration tests for the `materials` command.
 
 use assert_cmd::Command;
 
 #[test]
 fn list_options() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "--list-options"])
+    cmd.args(["materials", "--list-options"])
         .assert()
         .success()
         .stdout(predicates::str::contains("PL"))
@@ -18,7 +18,7 @@ fn list_options() {
 #[test]
 fn count_pl_n6() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "-n", "6", "--option", "PL", "-q"])
+    cmd.args(["materials", "-n", "6", "--option", "PL", "-q"])
         .assert()
         .success()
         .stdout("70\n");
@@ -27,7 +27,7 @@ fn count_pl_n6() {
 #[test]
 fn count_oneh_n4() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "-n", "4", "--option", "OneH", "-q"])
+    cmd.args(["materials", "-n", "4", "--option", "OneH", "-q"])
         .assert()
         .success()
         .stdout("120\n");
@@ -36,7 +36,7 @@ fn count_oneh_n4() {
 #[test]
 fn count_janus1t_n3() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "-n", "3", "--option", "Janus1T", "-q"])
+    cmd.args(["materials", "-n", "3", "--option", "Janus1T", "-q"])
         .assert()
         .success()
         .stdout("144\n");
@@ -46,7 +46,7 @@ fn count_janus1t_n3() {
 fn stdout_pl_n2() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     let output = cmd
-        .args(["sandwich", "-n", "2", "--option", "PL", "-e", "stdout"])
+        .args(["materials", "-n", "2", "--option", "PL", "-e", "stdout"])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -57,7 +57,7 @@ fn stdout_pl_n2() {
 #[test]
 fn missing_export_fails() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "-n", "2", "--option", "PL"])
+    cmd.args(["materials", "-n", "2", "--option", "PL"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("--export is required"));
@@ -66,7 +66,7 @@ fn missing_export_fails() {
 #[test]
 fn missing_option_fails() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "-n", "2", "-q"])
+    cmd.args(["materials", "-n", "2", "-q"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("--option is required"));
@@ -75,7 +75,7 @@ fn missing_option_fails() {
 #[test]
 fn unknown_option_fails() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
-    cmd.args(["sandwich", "-n", "2", "--option", "XYZ", "-q"])
+    cmd.args(["materials", "-n", "2", "--option", "XYZ", "-q"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("unknown option"));
@@ -85,7 +85,7 @@ fn unknown_option_fails() {
 fn cif_without_reference_cell_fails() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     cmd.args([
-        "sandwich",
+        "materials",
         "-n",
         "2",
         "--option",
@@ -116,7 +116,7 @@ fn cif_export_end_to_end() {
 
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     cmd.args([
-        "sandwich",
+        "materials",
         "-n",
         "2",
         "--option",
@@ -146,15 +146,15 @@ fn cif_export_end_to_end() {
 }
 
 #[test]
-fn sandwich_json_count() {
+fn materials_json_count() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     let output = cmd
-        .args(["sandwich", "-n", "6", "--option", "PL", "-q", "--json"])
+        .args(["materials", "-n", "6", "--option", "PL", "-q", "--json"])
         .output()
         .unwrap();
     assert!(output.status.success());
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["command"], "sandwich");
+    assert_eq!(json["command"], "materials");
     assert_eq!(json["option"], "PL");
     assert_eq!(json["n"], 6);
     assert_eq!(json["mode"], "count");
@@ -163,11 +163,18 @@ fn sandwich_json_count() {
 }
 
 #[test]
-fn sandwich_json_stdout() {
+fn materials_json_stdout() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     let output = cmd
         .args([
-            "sandwich", "-n", "2", "--option", "PL", "-e", "stdout", "--json",
+            "materials",
+            "-n",
+            "2",
+            "--option",
+            "PL",
+            "-e",
+            "stdout",
+            "--json",
         ])
         .output()
         .unwrap();
@@ -179,11 +186,18 @@ fn sandwich_json_stdout() {
 }
 
 #[test]
-fn sandwich_verbose_stderr() {
+fn materials_verbose_stderr() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     let output = cmd
         .args([
-            "sandwich", "-n", "2", "--option", "PL", "-e", "stdout", "-v",
+            "materials",
+            "-n",
+            "2",
+            "--option",
+            "PL",
+            "-e",
+            "stdout",
+            "-v",
         ])
         .output()
         .unwrap();
@@ -208,7 +222,7 @@ fn count_by_enumeration_agrees() {
                 .unwrap()
                 .args([
                     "--no-config",
-                    "sandwich",
+                    "materials",
                     "-o",
                     opt,
                     "-n",
@@ -231,7 +245,7 @@ fn large_counts_are_exact() {
         .unwrap()
         .args([
             "--no-config",
-            "sandwich",
+            "materials",
             "-o",
             "Janus1T",
             "-n",
@@ -253,7 +267,7 @@ fn refuses_to_list_too_many() {
         .unwrap()
         .args([
             "--no-config",
-            "sandwich",
+            "materials",
             "-o",
             "Janus1T",
             "-n",
@@ -272,7 +286,7 @@ fn stdout_in_columns_syntax() {
         .unwrap()
         .args([
             "--no-config",
-            "sandwich",
+            "materials",
             "-o",
             "OneH",
             "-n",
@@ -297,7 +311,7 @@ fn details_and_atoms() {
         .unwrap()
         .args([
             "--no-config",
-            "sandwich",
+            "materials",
             "-o",
             "OneH",
             "--atoms",
@@ -331,7 +345,7 @@ fn poscar_export() {
         .unwrap()
         .args([
             "--no-config",
-            "sandwich",
+            "materials",
             "-o",
             "OneH",
             "--atoms",

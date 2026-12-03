@@ -37,7 +37,7 @@ Ambas sintaxis se leen y escriben en todas partes (`--syntax`, `--to`):
 | hexagonal (JAM) | `PL`, `BPL`, `BU`, `BBU`, `OneH`, `OneT`, `Janus1H`, `Janus1T` (o `1`–`8`) | `S₃ × ℤ/2`, orden 12 |
 | cuadrada | `sq:adjP`, `sq:diagP`, `sq:adjB`, `sq:diagB` | `D₄ × ℤ/2`, 16 |
 | rectangular | `rect:longP`, `rect:shortP`, `rect:diagP`, `rect:longB`, `rect:shortB`, `rect:diagB` | `D₂ × ℤ/2`, 8 |
-| tipo PbO | `pbo:fese`, `pbo:janus`, `pbo:fete` | orden 64 |
+| tipo PbO | `pbo:fese`, `pbo:janus`, `pbo:fete`; Fe desplazado en el plano: `pbo:polar`, `pbo:antipolar` (`*Fe@+x`) | orden 64 |
 | empaquetamiento compacto | `cp` (capas adyacentes en posiciones distintas) | `S₃ × ℤ/2`, 12 |
 
 | capacidad | |
@@ -58,11 +58,11 @@ Pendiente: muestreo (`laminar-markov`, especificado en `spec/mcmc_design.md`) y 
 
 ```bash
 # Contar los materiales de n capas (exacto, cualquier n)
-laminar sandwich -o PL -n 6 -q                 # 70
-laminar sandwich -o Janus1T -n 30 -q           # 19781359483314155663086382481408
+laminar materials -o PL -n 6 -q                 # 70
+laminar materials -o Janus1T -n 30 -q           # 19781359483314155663086382481408
 
 # Listarlos, en filas o en las columnas de JAM, con átomos con nombre
-laminar sandwich -o OneH --atoms Mo,S -n 2 -e stdout --syntax columns --details
+laminar materials -o OneH --atoms Mo,S -n 2 -e stdout --syntax columns --details
 
 # Una cadena: ambas sintaxis, forma canónica, estabilizador, quiralidad
 laminar chain "*j+0(+k-k)/+0*j(+k-k)" -o OneH
@@ -86,13 +86,13 @@ laminar polytypes -k 1..8                       # empaquetamiento compacto
 laminar hetero --kind OneH --kind Janus1H -n 1..4
 
 # Cada material de n capas como archivo de estructura (slabs: pilas abiertas con vacío)
-laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+laminar materials -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
 
 # Cada politipo de periodo k como archivo de estructura (bulk: cristales periódicos)
 laminar polytypes -o cp --atoms Si -k 6 -e cif --output out/ --reference-cell cp.toml
 ```
 
-Las estructuras siguen al objeto que se cuenta. Una pila abierta (`chain`, `orbit`, `sandwich`) se escribe como **slab**: sus `n` capas con `vacuum` arriba y abajo. Un politipo (`polytypes`) se escribe como **bulk**: un periodo por celda, la capa `k − 1` seguida de la capa `0`. `--bulk` y `--slab` cambian esto, con un aviso. La celda de referencia da `d`, la distancia entre capas adyacentes (una constante del material; o `c` y `layers` de un politipo conocido), y las alturas de los átomos. Esas alturas deben ser especulares, porque voltear la pila es una simetría. Un átomo con altura propia va en `[heights]` (S y Se del MoSSe Janus, `examples/MoSSe_Janus1H.toml`).
+Las estructuras siguen al objeto que se cuenta. Una pila abierta (`chain`, `orbit`, `materials`) se escribe como **slab**: sus `n` capas con `vacuum` arriba y abajo. Un politipo (`polytypes`) se escribe como **bulk**: un periodo por celda, la capa `k − 1` seguida de la capa `0`. `--bulk` y `--slab` cambian esto, con un aviso. La celda de referencia da `d`, la distancia entre capas adyacentes (una constante del material; o `c` y `layers` de un politipo conocido), y las alturas de los átomos. Esas alturas deben ser especulares, porque voltear la pila es una simetría. Un átomo con altura propia va en `[heights]` (S y Se del MoSSe Janus, `examples/MoSSe_Janus1H.toml`).
 
 `laminar modules` enumera las opciones, sintaxis y formatos. Un archivo de configuración (`./.laminar.conf` o `~/.config/laminar/laminar.conf`, ver `examples/laminar.conf`) puede fijar `option`, `layers`, `syntax`, `atoms`, `output`, `export_format` y `reference_cell`.
 
@@ -121,7 +121,7 @@ assert_eq!(orbits(&rows, 2), 5u32.into());
 ```python
 import laminar
 
-laminar.sandwich(n=6, option="PL", count=True)          # 70
+laminar.materials(n=6, option="PL", count=True)          # 70
 
 oneh = laminar.Instance("OneH", atoms=["Mo", "S"])
 for m in oneh.materials(2):
@@ -148,7 +148,7 @@ Laminar/
 │   ├── laminar-core/     # G-conjuntos columnares: grupos, specs, sistemas de filas, cadenas, κ,
 │   │                     # aumentación, conteo, adyacencia, politipos, clases de capa, instancias
 │   ├── laminar-io/       # ReferenceCell; CIF, POSCAR, XYZ extendido
-│   ├── laminar-cli/      # sandwich, chain, orbit, compare, count, group, polytypes, hetero, modules
+│   ├── laminar-cli/      # materials, chain, orbit, compare, count, group, polytypes, hetero, modules
 │   ├── laminar-py/       # bindings PyO3
 │   ├── laminar-markov/   # muestreo (planeado)
 │   └── skeleton/         # esqueleto: cadena → κ → CIF

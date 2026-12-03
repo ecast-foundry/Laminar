@@ -28,35 +28,35 @@ def test_modules():
     assert "cif" in mods["export_formats"]
 
 
-# ---------- sandwich ----------
+# ---------- materials ----------
 
 
-def test_sandwich_count():
-    assert laminar.sandwich(n=6, option="PL", count=True) == 70
-    assert laminar.sandwich(n=2, option="OneH", count=True) == 5
-    assert laminar.sandwich(n=4, option="OneH", count=True) == 120
+def test_materials_count():
+    assert laminar.materials(n=6, option="PL", count=True) == 70
+    assert laminar.materials(n=2, option="OneH", count=True) == 5
+    assert laminar.materials(n=4, option="OneH", count=True) == 120
 
 
-def test_sandwich_count_is_exact_beyond_64_bits():
-    big = laminar.sandwich(n=40, option="Janus1T", count=True)
+def test_materials_count_is_exact_beyond_64_bits():
+    big = laminar.materials(n=40, option="Janus1T", count=True)
     assert isinstance(big, int)
     assert big > 2**64
 
 
-def test_sandwich_lists_chains():
-    chains = laminar.sandwich(n=2, option="PL")
+def test_materials_lists_chains():
+    chains = laminar.materials(n=2, option="PL")
     assert len(chains) == 2
     assert all(isinstance(c, str) for c in chains)
 
 
-def test_sandwich_columns_and_atoms():
-    chains = laminar.sandwich(n=2, option="OneH", syntax="columns", atoms=["Mo", "S"])
+def test_materials_columns_and_atoms():
+    chains = laminar.materials(n=2, option="OneH", syntax="columns", atoms=["Mo", "S"])
     assert "+0+0/*Mo*Mo/(+S-S)(+S-S)" in chains
 
 
-def test_sandwich_unknown_option():
+def test_materials_unknown_option():
     with pytest.raises(ValueError, match="unknown option"):
-        laminar.sandwich(n=2, option="XYZ", count=True)
+        laminar.materials(n=2, option="XYZ", count=True)
 
 
 # ---------- compare ----------
@@ -260,3 +260,32 @@ def test_janus_heights():
                                  species_map={"j": "Mo", "k": "S", "l": "Se"})
     assert cell.heights == {"k": 1.56, "l": 1.67}
     assert "Se" in c.to_cif(cell)
+
+
+def test_pbo_displaced_layers():
+    polar = laminar.Instance("pbo:polar")
+    assert polar.spec == "pbo/lateral" and polar.q == 16
+    assert [polar.count(n) for n in (2, 3, 4)] == [11, 88, 1232]
+    assert laminar.Instance("pbo:antipolar").count(4) == 1232
+    c = laminar.chain("*Fe@+x+Se*Fe@-x-Se", option="pbo:antipolar")
+    cell = laminar.ReferenceCell(a=3.77, d=5.52, z_up=1.47, z_down=-1.47,
+                                 lattice="square", shift=0.1)
+    assert cell.shift == 0.1
+    assert "Fe" in c.to_cif(cell)
+    with pytest.raises(ValueError, match="V10"):
+        c.to_cif(laminar.ReferenceCell(a=3.77, d=5.52, z_up=1.47, z_down=-1.47,
+                                       lattice="square"))
+
+
+def test_to_sandwich():
+    import json
+    c = laminar.chain("*j+0(+k-k)/+0*j(+k-k)", option="OneH")
+    doc = json.loads(c.to_sandwich(mos2_cell()))
+    assert doc["format"] == "sandwich" and doc["version"] == 1
+    assert doc["group"]["order"] == 12
+    assert doc["cell"]["mode"] == "slab"
+    members = doc["members"]
+    assert len(members) * len(doc["material"]["stabilizer"]) == 12
+    assert members[doc["material"]["given"]]["chain"] == "*j+0(+k-k)/+0*j(+k-k)"
+    v = next(e for e in doc["group"]["elements"] if e["label"] == "v")
+    assert v["op"]["symbol"] == "m"

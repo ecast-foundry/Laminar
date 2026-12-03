@@ -16,6 +16,7 @@
 //! | `+a` | `a` at `z₀ + h(a)`; at `z₀` when the spec is planar |
 //! | `-a` | `a` at `z₀ − h(a)` |
 //! | `(+a-b)` | `a` at `z₀ + h(a)` and `b` at `z₀ − h(b)` |
+//! | `*a@d` | `a` at `z₀`, moved `shift` Å from its site along `d` (`+x` is along `a`, `+y` along `b`) |
 //!
 //! In a planar option (`v` keeps the tokens: PL, BPL, 1H, the planar
 //! square and rectangular options) the sign of `+a` carries no geometry:
@@ -23,7 +24,7 @@
 //! plane (see [`Placement`]).
 //!
 //! **Two objects, two modes** ([`Mode`]). Strata counts open stacks (`n`
-//! layers up to `G`: `chain`, `orbit`, `sandwich`) and periodic stacks
+//! layers up to `G`: `chain`, `orbit`, `materials`) and periodic stacks
 //! (polytypes of period `k`, up to `D_k`). An open stack is exported as a
 //! *slab*: its `n` layers and vacuum above and below. A polytype is
 //! exported as *bulk*: one period, layer `k − 1` followed by layer `0` of
@@ -45,7 +46,9 @@
 //! - V6: the lattice has as many sites as the chain has columns;
 //! - V7: an atom out of the plane without its own height → `z_down = −z_up`
 //!   (the flip `z ↦ −z` sends `+a` to `−a`); a height in `heights` is `> 0`;
-//! - V9: `d > 0`, `vacuum ≥ 0`.
+//! - V9: `d > 0`, `vacuum ≥ 0`;
+//! - V10: the chain has `*a@d` → `shift > 0` and a square or rectangular
+//!   lattice (the directions are its axes).
 
 use std::collections::HashMap;
 use std::fmt;
@@ -134,7 +137,7 @@ impl Spacing {
 /// What the structure is along the stacking axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// An open stack (the object `chain`, `orbit` and `sandwich` count):
+    /// An open stack (the object `chain`, `orbit` and `materials` count):
     /// the `n` layers with `vacuum` between periodic images.
     Slab,
     /// A periodic crystal of period `n` (a polytype): layer `n − 1` is
@@ -182,6 +185,8 @@ pub struct ReferenceCell {
     pub heights: HashMap<String, f64>,
     /// Empty space between the periodic images of a slab (Å).
     pub vacuum: f64,
+    /// In-plane displacement of the atoms `*a@d` from their site (Å).
+    pub shift: f64,
     /// Atom name → chemical species (`j → Mo`). Names not in the map that
     /// look like an element (`Mo`, `S`, `Fe`) are used as they are.
     pub species_map: HashMap<String, String>,
@@ -262,6 +267,7 @@ impl ReferenceCell {
             z_down,
             heights: HashMap::new(),
             vacuum: DEFAULT_VACUUM,
+            shift: 0.0,
             species_map: HashMap::new(),
             lattice: Lattice::Hexagonal,
         }
@@ -289,6 +295,7 @@ impl ReferenceCell {
     /// z_up = 1.56
     /// z_down = -1.56
     /// vacuum = 15.0     # optional (slabs)
+    /// shift = 0.1       # optional: displaced atoms `*a@+x` (Å)
     /// lattice = "hexagonal"   # or "square", or "rectangular" with b = …
     ///
     /// [species_map]
@@ -336,6 +343,7 @@ impl ReferenceCell {
             z_down: t.z_down,
             heights: t.heights,
             vacuum: t.vacuum.unwrap_or(DEFAULT_VACUUM),
+            shift: t.shift.unwrap_or(0.0),
             species_map: t.species_map,
             lattice,
         };
@@ -412,6 +420,14 @@ impl ReferenceCell {
                         });
                     }
                 }
+                Token::Shift(..) => {
+                    if !(self.shift > 0.0) || self.lattice == Lattice::Hexagonal {
+                        return Err(ReferenceCellError::V10 {
+                            shift: self.shift,
+                            lattice: self.lattice.name(),
+                        });
+                    }
+                }
                 _ => {}
             }
         }
@@ -463,29 +479,38 @@ impl ReferenceCell {
         for (i, row) in rows.iter().enumerate() {
             for (j, token) in row.iter().enumerate() {
                 let (x, y) = self.lattice.site(j);
-                let mut put = |atom: &str, dz: f64| -> Result<(), ReferenceCellError> {
-                    atoms.push(Atom {
-                        species: self.species(atom)?,
-                        layer: i,
-                        site: j,
-                        frac: [x, y, planes[i] + dz],
-                    });
-                    Ok(())
-                };
+                // An atom at height `dz` (Å) and in-plane offset `(ux, uy)`
+                // (Å along the lattice axes).
+                let mut put =
+                    |atom: &str, ux: f64, uy: f64, dz: f64| -> Result<(), ReferenceCellError> {
+                        atoms.push(Atom {
+                            species: self.species(atom)?,
+                            layer: i,
+                            site: j,
+                            frac: [x + ux / self.a, y + uy / self.b(), planes[i] + dz],
+                        });
+                        Ok(())
+                    };
                 match token {
                     Token::Zero => {}
-                    Token::Fixed(a) => put(a, 0.0)?,
+                    Token::Fixed(a) => put(a, 0.0, 0.0, 0.0)?,
                     Token::Pos(a) => put(
                         a,
+                        0.0,
+                        0.0,
                         match placement {
                             Placement::Signed => self.above(a),
                             Placement::Planar => 0.0,
                         },
                     )?,
-                    Token::Neg(a) => put(a, self.below(a))?,
+                    Token::Neg(a) => put(a, 0.0, 0.0, self.below(a))?,
                     Token::Pair(a, b) => {
-                        put(a, self.above(a))?;
-                        put(b, self.below(b))?;
+                        put(a, 0.0, 0.0, self.above(a))?;
+                        put(b, 0.0, 0.0, self.below(b))?;
+                    }
+                    Token::Shift(a, d) => {
+                        let (ux, uy) = d.vector();
+                        put(a, ux * self.shift, uy * self.shift, 0.0)?;
                     }
                 }
             }
@@ -510,6 +535,9 @@ impl ReferenceCell {
             }
         };
         for a in &mut atoms {
+            // In the plane, inside the cell (a displaced atom may cross 0).
+            a.frac[0] = a.frac[0].rem_euclid(1.0);
+            a.frac[1] = a.frac[1].rem_euclid(1.0);
             let z = (a.frac[2] + shift) / c;
             a.frac[2] = match mode {
                 Mode::Slab => z,
@@ -578,6 +606,8 @@ pub enum ReferenceCellError {
     V8 { atom: String, h: f64 },
     /// `d ≤ 0` or `vacuum < 0`.
     V9 { d: f64, vacuum: f64 },
+    /// Displaced atoms with `shift ≤ 0` or on a hexagonal lattice.
+    V10 { shift: f64, lattice: &'static str },
     /// An atom name with no species.
     MissingSpecies(String),
 }
@@ -610,6 +640,10 @@ impl fmt::Display for ReferenceCellError {
                 f,
                 "V9: d = {d}, vacuum = {vacuum} (must have d > 0 and vacuum ≥ 0)"
             ),
+            ReferenceCellError::V10 { shift, lattice } => write!(
+                f,
+                "V10: the chain has displaced atoms *a@d but shift = {shift} on a {lattice} lattice (must have shift > 0, square or rectangular)"
+            ),
             ReferenceCellError::MissingSpecies(s) => {
                 write!(f, "no species for the atom '{s}' (add it to species_map, or name the atoms with --atoms)")
             }
@@ -629,6 +663,7 @@ struct ReferenceCellToml {
     z_up: f64,
     z_down: f64,
     vacuum: Option<f64>,
+    shift: Option<f64>,
     #[serde(default)]
     heights: HashMap<String, f64>,
     #[serde(default)]
@@ -793,6 +828,30 @@ mod tests {
             .structure(&four, Placement::Planar, Mode::Bulk)
             .unwrap();
         assert_eq!(b4.lengths[2], 40.0);
+    }
+
+    #[test]
+    fn displaced_atoms_v10() {
+        let c = chain("*Fe@+x+Se*Fe@-x-Se");
+        let mut sq = cell(1.5, -1.5);
+        sq.lattice = Lattice::Square;
+        assert!(matches!(
+            sq.validate(&c, Placement::Signed),
+            Err(ReferenceCellError::V10 { .. })
+        ));
+        sq.shift = 0.3;
+        let s = sq.structure(&c, Placement::Signed, Mode::Bulk).unwrap();
+        // a = 3: +x moves Fe at (0,0) by 0.1; −x moves Fe at (½,½) to 0.4.
+        assert!((s.atoms[0].frac[0] - 0.1).abs() < 1e-12);
+        assert!((s.atoms[2].frac[0] - 0.4).abs() < 1e-12);
+        assert!((s.atoms[2].frac[1] - 0.5).abs() < 1e-12);
+        let mut hex = cell(1.5, -1.5);
+        hex.shift = 0.3;
+        let c3 = chain("*j@+x+0+0");
+        assert!(matches!(
+            hex.validate(&c3, Placement::Signed),
+            Err(ReferenceCellError::V10 { .. })
+        ));
     }
 
     #[test]

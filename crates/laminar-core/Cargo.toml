@@ -19,7 +19,7 @@ rayon = { version = "1.10", optional = true }
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
 rand = "0.8"
-serde_json = "1"
+serde_json = { version = "1", features = ["arbitrary_precision"] }  # counts past u64 (n = 16)
 
 [[bench]]
 name = "canon"

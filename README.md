@@ -37,7 +37,7 @@ Both syntaxes are read and written everywhere (`--syntax`, `--to`):
 | hexagonal (JAM) | `PL`, `BPL`, `BU`, `BBU`, `OneH`, `OneT`, `Janus1H`, `Janus1T` (or `1`–`8`) | `S₃ × ℤ/2`, order 12 |
 | square | `sq:adjP`, `sq:diagP`, `sq:adjB`, `sq:diagB` | `D₄ × ℤ/2`, 16 |
 | rectangular | `rect:longP`, `rect:shortP`, `rect:diagP`, `rect:longB`, `rect:shortB`, `rect:diagB` | `D₂ × ℤ/2`, 8 |
-| PbO type | `pbo:fese`, `pbo:janus`, `pbo:fete` | order 64 |
+| PbO type | `pbo:fese`, `pbo:janus`, `pbo:fete`; Fe displaced in the plane: `pbo:polar`, `pbo:antipolar` (`*Fe@+x`) | order 64 |
 | close packing | `cp` (adjacent layers in different positions) | `S₃ × ℤ/2`, 12 |
 
 | capability | |
@@ -58,11 +58,11 @@ Not yet: sampling (`laminar-markov`, specified in `spec/mcmc_design.md`), the Pb
 
 ```bash
 # Count the materials of n layers (exact, any n)
-laminar sandwich -o PL -n 6 -q                 # 70
-laminar sandwich -o Janus1T -n 30 -q           # 19781359483314155663086382481408
+laminar materials -o PL -n 6 -q                 # 70
+laminar materials -o Janus1T -n 30 -q           # 19781359483314155663086382481408
 
 # List them, in rows or in JAM's columns, with named atoms
-laminar sandwich -o OneH --atoms Mo,S -n 2 -e stdout --syntax columns --details
+laminar materials -o OneH --atoms Mo,S -n 2 -e stdout --syntax columns --details
 
 # One chain: both syntaxes, canonical form, stabilizer, chirality
 laminar chain "*j+0(+k-k)/+0*j(+k-k)" -o OneH
@@ -86,13 +86,13 @@ laminar polytypes -k 1..8                       # close packing
 laminar hetero --kind OneH --kind Janus1H -n 1..4
 
 # Every material of n layers as a structure file (slabs: open stacks with vacuum)
-laminar sandwich -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
+laminar materials -o OneH -n 4 -e cif --output out/ --reference-cell examples/MoS2_1H.toml
 
 # Every polytype of period k as a structure file (bulk: periodic crystals)
 laminar polytypes -o cp --atoms Si -k 6 -e cif --output out/ --reference-cell cp.toml
 ```
 
-Structures follow the object that is counted. An open stack (`chain`, `orbit`, `sandwich`) is written as a **slab**: its `n` layers with `vacuum` above and below. A polytype (`polytypes`) is written as **bulk**: one period per cell, layer `k − 1` followed by layer `0`. `--bulk` and `--slab` override this, with a warning. The reference cell gives `d`, the distance between adjacent layers (a constant of the material; or `c` and `layers` of a known polytype), and the heights of the atoms. Those heights must be mirror images, because turning the stack over is a symmetry. An atom with its own height goes in `[heights]` (S and Se of Janus MoSSe, `examples/MoSSe_Janus1H.toml`).
+Structures follow the object that is counted. An open stack (`chain`, `orbit`, `materials`) is written as a **slab**: its `n` layers with `vacuum` above and below. A polytype (`polytypes`) is written as **bulk**: one period per cell, layer `k − 1` followed by layer `0`. `--bulk` and `--slab` override this, with a warning. The reference cell gives `d`, the distance between adjacent layers (a constant of the material; or `c` and `layers` of a known polytype), and the heights of the atoms. Those heights must be mirror images, because turning the stack over is a symmetry. An atom with its own height goes in `[heights]` (S and Se of Janus MoSSe, `examples/MoSSe_Janus1H.toml`).
 
 `laminar modules` lists the options, syntaxes and formats. A config file (`./.laminar.conf` or `~/.config/laminar/laminar.conf`, see `examples/laminar.conf`) can set `option`, `layers`, `syntax`, `atoms`, `output`, `export_format` and `reference_cell`.
 
@@ -121,7 +121,7 @@ assert_eq!(orbits(&rows, 2), 5u32.into());
 ```python
 import laminar
 
-laminar.sandwich(n=6, option="PL", count=True)          # 70
+laminar.materials(n=6, option="PL", count=True)          # 70
 
 oneh = laminar.Instance("OneH", atoms=["Mo", "S"])
 for m in oneh.materials(2):
@@ -149,7 +149,7 @@ Laminar/
 │   ├── laminar-core/     # columnar G-sets: groups, specs, row systems, chains, κ,
 │   │                     # augmentation, counting, adjacency, polytypes, kinds, instances
 │   ├── laminar-io/       # ReferenceCell; CIF, POSCAR, extended XYZ
-│   ├── laminar-cli/      # sandwich, chain, orbit, compare, count, group, polytypes, hetero, modules
+│   ├── laminar-cli/      # materials, chain, orbit, compare, count, group, polytypes, hetero, modules
 │   ├── laminar-py/       # PyO3 bindings
 │   ├── laminar-markov/   # sampling (planned)
 │   └── skeleton/         # walking skeleton: chain → κ → CIF

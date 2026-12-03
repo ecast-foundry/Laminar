@@ -24,7 +24,8 @@ use laminar_core::subgroups::{class_of, table_of_marks};
 use laminar_core::words::{minimal_period as word_period, word, word_class};
 use laminar_core::{BigUint, Elt, Instance, InstanceId, RowChain, Spec, Syntax};
 use laminar_io::{
-    export, placement_of, Format, Lattice, Mode, ReferenceCell, Spacing, DEFAULT_VACUUM,
+    export, placement_of, to_sandwich, Format, Lattice, Mode, ReferenceCell, Spacing,
+    DEFAULT_VACUUM,
 };
 
 fn err<E: std::fmt::Display>(e: E) -> PyErr {
@@ -531,6 +532,15 @@ impl PyChain {
     fn to_cif(&self, cell: PyRef<'_, PyReferenceCell>, mode: &str) -> PyResult<String> {
         self.export(cell, "cif", mode)
     }
+    /// The material as a `.sandwich` file (JSON) for a viewer: its group,
+    /// the rigid motion of each element and every chain of its orbit.
+    #[pyo3(signature = (cell, mode="slab"))]
+    fn to_sandwich(&self, cell: PyRef<'_, PyReferenceCell>, mode: &str) -> PyResult<String> {
+        let m =
+            Mode::parse(mode).ok_or_else(|| err(format!("unknown mode: {mode} (slab, bulk)")))?;
+        let title = format!("{} {}", self.inst.id.name(), self.text(Syntax::Rows)?);
+        to_sandwich(&self.inst, &cell.inner, &self.c, m, &title).map_err(err)
+    }
     /// The structure as `ase.Atoms` (needs `ase`).
     #[pyo3(signature = (cell, mode="slab"))]
     fn to_ase(
@@ -586,7 +596,7 @@ pub struct PyReferenceCell {
 #[pymethods]
 impl PyReferenceCell {
     /// `ReferenceCell(a, *, d=None, c=None, layers=None, z_up=0.0,
-    /// z_down=0.0, heights=None, vacuum=15.0, species_map=None,
+    /// z_down=0.0, heights=None, vacuum=15.0, shift=0.0, species_map=None,
     /// lattice="hexagonal", b=None)`.
     ///
     /// `d` is the distance between the planes of adjacent layers (Å); or
@@ -595,7 +605,7 @@ impl PyReferenceCell {
     #[new]
     #[pyo3(signature = (
         a, *, d=None, c=None, layers=None, z_up=0.0, z_down=0.0, heights=None,
-        vacuum=DEFAULT_VACUUM, species_map=None, lattice="hexagonal", b=None
+        vacuum=DEFAULT_VACUUM, shift=0.0, species_map=None, lattice="hexagonal", b=None
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -607,6 +617,7 @@ impl PyReferenceCell {
         z_down: f64,
         heights: Option<std::collections::HashMap<String, f64>>,
         vacuum: f64,
+        shift: f64,
         species_map: Option<std::collections::HashMap<String, String>>,
         lattice: &str,
         b: Option<f64>,
@@ -638,6 +649,7 @@ impl PyReferenceCell {
                 z_down,
                 heights: heights.unwrap_or_default(),
                 vacuum,
+                shift,
                 species_map: species_map.unwrap_or_default(),
                 lattice,
             },
@@ -670,6 +682,11 @@ impl PyReferenceCell {
     #[getter]
     fn vacuum(&self) -> f64 {
         self.inner.vacuum
+    }
+    /// In-plane displacement of the atoms `*a@d` (Å).
+    #[getter]
+    fn shift(&self) -> f64 {
+        self.inner.shift
     }
     #[getter]
     fn heights(&self) -> std::collections::HashMap<String, f64> {
@@ -708,12 +725,12 @@ impl PyReferenceCell {
 // Module functions
 // ---------------------------------------------------------------------------
 
-/// `sandwich(n, option, count=False, syntax="rows", atoms=None)`: the
+/// `materials(n, option, count=False, syntax="rows", atoms=None)`: the
 /// canonical chains of the materials of `n` layers (as text), or their
 /// number.
 #[pyfunction]
 #[pyo3(signature = (n, option, count=false, syntax=None, atoms=None))]
-fn sandwich(
+fn materials(
     py: Python<'_>,
     n: usize,
     option: &str,
@@ -828,7 +845,7 @@ fn laminar(_py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyInstance>()?;
     m.add_class::<PyChain>()?;
     m.add_class::<PyReferenceCell>()?;
-    m.add_function(wrap_pyfunction!(sandwich, m)?)?;
+    m.add_function(wrap_pyfunction!(materials, m)?)?;
     m.add_function(wrap_pyfunction!(chain, m)?)?;
     m.add_function(wrap_pyfunction!(orbit_of, m)?)?;
     m.add("orbit", m.getattr("orbit_of")?)?;

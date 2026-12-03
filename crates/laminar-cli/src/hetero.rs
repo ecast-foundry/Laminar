@@ -13,7 +13,7 @@ use laminar_core::{ColumnarSpec, InstanceId, RowSystem, Spec, Syntax, Token};
 
 use crate::common::{parse_range, Result};
 use crate::config::Config;
-use crate::sandwich::json_count;
+use crate::materials::json_count;
 
 #[derive(Args, Debug)]
 pub struct HeteroArgs {
