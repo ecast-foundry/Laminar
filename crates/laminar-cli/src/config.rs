@@ -15,16 +15,8 @@ use serde::Deserialize;
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    pub modules: ModulesConfig,
     pub defaults: DefaultsConfig,
     pub behavior: BehaviorConfig,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(default)]
-pub struct ModulesConfig {
-    pub symmetry: Option<String>,
-    pub notation: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -35,6 +27,10 @@ pub struct DefaultsConfig {
     pub export_format: Option<String>,
     pub layers: Option<usize>,
     pub reference_cell: Option<PathBuf>,
+    /// `rows`, `columns` or `positions`.
+    pub syntax: Option<String>,
+    /// Names of the atoms of the base row (`["Mo", "S"]`).
+    pub atoms: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -89,12 +85,6 @@ impl Config {
     }
 
     fn merge_from(&mut self, other: Config) {
-        if other.modules.symmetry.is_some() {
-            self.modules.symmetry = other.modules.symmetry;
-        }
-        if other.modules.notation.is_some() {
-            self.modules.notation = other.modules.notation;
-        }
         if other.defaults.option.is_some() {
             self.defaults.option = other.defaults.option;
         }
@@ -110,17 +100,23 @@ impl Config {
         if other.defaults.reference_cell.is_some() {
             self.defaults.reference_cell = other.defaults.reference_cell;
         }
+        if other.defaults.syntax.is_some() {
+            self.defaults.syntax = other.defaults.syntax;
+        }
+        if other.defaults.atoms.is_some() {
+            self.defaults.atoms = other.defaults.atoms;
+        }
         if other.behavior.verbosity.is_some() {
             self.behavior.verbosity = other.behavior.verbosity;
         }
     }
 
     fn merge_from_env(&mut self) {
-        if let Ok(v) = env::var("LAMINAR_SYMMETRY") {
-            self.modules.symmetry = Some(v);
+        if let Ok(v) = env::var("LAMINAR_SYNTAX") {
+            self.defaults.syntax = Some(v);
         }
-        if let Ok(v) = env::var("LAMINAR_NOTATION") {
-            self.modules.notation = Some(v);
+        if let Ok(v) = env::var("LAMINAR_ATOMS") {
+            self.defaults.atoms = Some(v.split(',').map(|s| s.trim().to_string()).collect());
         }
         if let Ok(v) = env::var("LAMINAR_OPTION") {
             self.defaults.option = Some(v);
@@ -161,14 +157,28 @@ mod tests {
     use std::io::Write;
 
     #[test]
-    fn load_from_file_parses_modules() {
+    fn load_from_file_parses_syntax_and_atoms() {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        writeln!(f, "[defaults]").unwrap();
+        writeln!(f, "syntax = \"columns\"").unwrap();
+        writeln!(f, "atoms = [\"Mo\", \"S\"]").unwrap();
+        let cfg = Config::load_from(f.path());
+        assert_eq!(cfg.defaults.syntax.as_deref(), Some("columns"));
+        assert_eq!(
+            cfg.defaults.atoms,
+            Some(vec!["Mo".to_string(), "S".to_string()])
+        );
+    }
+
+    #[test]
+    fn old_modules_section_is_ignored() {
         let mut f = tempfile::NamedTempFile::new().unwrap();
         writeln!(f, "[modules]").unwrap();
         writeln!(f, "symmetry = \"honeycomb\"").unwrap();
-        writeln!(f, "notation = \"jam\"").unwrap();
+        writeln!(f, "[defaults]").unwrap();
+        writeln!(f, "option = \"PL\"").unwrap();
         let cfg = Config::load_from(f.path());
-        assert_eq!(cfg.modules.symmetry.as_deref(), Some("honeycomb"));
-        assert_eq!(cfg.modules.notation.as_deref(), Some("jam"));
+        assert_eq!(cfg.defaults.option.as_deref(), Some("PL"));
     }
 
     #[test]
@@ -185,7 +195,6 @@ mod tests {
     #[test]
     fn missing_file_returns_default() {
         let cfg = Config::load_from(Path::new("/nonexistent/laminar.conf"));
-        assert!(cfg.modules.symmetry.is_none());
         assert!(cfg.defaults.option.is_none());
     }
 
@@ -194,6 +203,6 @@ mod tests {
         let mut f = tempfile::NamedTempFile::new().unwrap();
         writeln!(f, "this is not valid = = toml").unwrap();
         let cfg = Config::load_from(f.path());
-        assert!(cfg.modules.symmetry.is_none());
+        assert!(cfg.defaults.option.is_none());
     }
 }

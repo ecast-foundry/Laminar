@@ -8,8 +8,9 @@ fn modules_text() {
     cmd.args(["modules"])
         .assert()
         .success()
-        .stdout(predicates::str::contains("honeycomb"))
-        .stdout(predicates::str::contains("jam"))
+        .stdout(predicates::str::contains("hexagonal (JAM)"))
+        .stdout(predicates::str::contains("columns"))
+        .stdout(predicates::str::contains("pbo:fese"))
         .stdout(predicates::str::contains("cif"))
         .stdout(predicates::str::contains("stdout"));
 }
@@ -20,7 +21,8 @@ fn modules_json() {
     let output = cmd.args(["modules", "--json"]).output().unwrap();
     assert!(output.status.success());
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["symmetry_modules"][0]["name"], "honeycomb");
-    assert_eq!(json["notation_modules"][0]["name"], "jam");
-    assert!(json["export_formats"].as_array().unwrap().len() >= 3);
+    assert_eq!(json["options"][0]["name"], "PL");
+    assert_eq!(json["options"][0]["group_order"], 12);
+    assert_eq!(json["syntaxes"].as_array().unwrap().len(), 3);
+    assert!(json["export_formats"].as_array().unwrap().len() >= 5);
 }

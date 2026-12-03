@@ -1,0 +1,214 @@
+//! Integration tests for `chain` and `orbit`: one chain, its canonical
+//! form, its orbit, in both syntaxes, and its export.
+
+use assert_cmd::Command;
+
+fn laminar() -> Command {
+    let mut c = Command::cargo_bin("laminar").unwrap();
+    c.arg("--no-config");
+    c
+}
+
+fn json(args: &[&str]) -> serde_json::Value {
+    let out = laminar().args(args).output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[test]
+fn chain_reports_both_syntaxes_and_the_canonical_form() {
+    let j = json(&["chain", "*j+0(+k-k)/+0*j(+k-k)", "-o", "OneH", "--json"]);
+    assert_eq!(j["chain"]["rows"], "*j+0(+k-k)/+0*j(+k-k)");
+    assert_eq!(j["chain"]["columns"], "*j+0/+0*j/(+k-k)(+k-k)");
+    assert_eq!(j["canonical"]["rows"], "+0*j(+k-k)/*j+0(+k-k)");
+    assert_eq!(j["is_canonical"], false);
+    assert_eq!(j["stabilizer"]["class"], "U4");
+    assert_eq!(j["stabilizer"]["orbit_size"], 6);
+    assert_eq!(j["stabilizer"]["achiral"], true);
+    assert_eq!(j["word"]["class"], "pP");
+}
+
+#[test]
+fn chain_reads_jam_columns() {
+    let rows = json(&["chain", "+0*j(+k-k)/*j+0(+k-k)", "-o", "OneH", "--json"]);
+    let cols = json(&[
+        "chain",
+        "+0*j/*j+0/(+k-k)(+k-k)",
+        "-o",
+        "OneH",
+        "--syntax",
+        "columns",
+        "--json",
+    ]);
+    assert_eq!(rows["chain"], cols["chain"]);
+    assert_eq!(rows["canonical"], cols["canonical"]);
+}
+
+#[test]
+fn chain_rejects_invalid_rows() {
+    laminar()
+        .args(["chain", "+0+j+j/+0*j(+k-k)", "-o", "PL"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("not a valid row"));
+}
+
+#[test]
+fn chain_rejects_broken_adjacency() {
+    laminar()
+        .args(["chain", "AAB", "-o", "cp"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("rule"));
+}
+
+#[test]
+fn chain_exports_one_structure() {
+    use std::io::Write;
+    let mut cell = tempfile::NamedTempFile::new().unwrap();
+    writeln!(
+        cell,
+        "a = 3.16\nc = 12.30\nz_up = 1.56\nz_down = -1.56\n[species_map]\nj = \"Mo\"\nk = \"S\""
+    )
+    .unwrap();
+    let out = laminar()
+        .args([
+            "chain",
+            "*j+0(+k-k)/+0*j(+k-k)",
+            "-o",
+            "OneH",
+            "-e",
+            "cif",
+            "--reference-cell",
+            cell.path().to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let cif = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(cif.lines().filter(|l| l.starts_with("Mo")).count(), 2);
+    assert_eq!(cif.lines().filter(|l| l.starts_with("S")).count(), 4);
+}
+
+#[test]
+fn chain_exports_the_canonical_form_in_columns() {
+    laminar()
+        .args([
+            "chain",
+            "*j+0(+k-k)/+0*j(+k-k)",
+            "-o",
+            "OneH",
+            "-e",
+            "stdout",
+            "--canonical",
+            "--to",
+            "columns",
+        ])
+        .assert()
+        .success()
+        .stdout("+0*j/*j+0/(+k-k)(+k-k)\n");
+}
+
+#[test]
+fn orbit_lists_every_chain_once() {
+    let j = json(&["orbit", "+0*j(+k-k)/*j(+k-k)+0", "-o", "OneH", "--json"]);
+    let members = j["members"].as_array().unwrap();
+    // A chiral chain with trivial stabilizer: |G| = 12 chains.
+    assert_eq!(j["size"], 12);
+    assert_eq!(members.len(), 12);
+    let mut chains: Vec<&str> = members
+        .iter()
+        .map(|m| m["chain"].as_str().unwrap())
+        .collect();
+    chains.sort();
+    chains.dedup();
+    assert_eq!(chains.len(), 12, "the members are distinct");
+    assert_eq!(members[0]["canonical"], true);
+    // Each member is produced by |Stab| = 1 element; all 12 elements appear.
+    let total: usize = members
+        .iter()
+        .map(|m| m["elements"].as_array().unwrap().len())
+        .sum();
+    assert_eq!(total, 12);
+}
+
+#[test]
+fn orbit_members_are_equivalent_and_share_the_canonical_form() {
+    let j = json(&["orbit", "ABAC", "-o", "cp", "--json"]);
+    let canonical =
+        json(&["chain", "ABAC", "-o", "cp", "--json"])["canonical"]["positions"].clone();
+    for m in j["members"].as_array().unwrap() {
+        let c = json(&["chain", m["chain"].as_str().unwrap(), "-o", "cp", "--json"]);
+        assert_eq!(c["canonical"]["positions"], canonical);
+    }
+}
+
+#[test]
+fn orbit_in_columns_chains_only() {
+    let out = laminar()
+        .args([
+            "orbit",
+            "+0+j+j",
+            "-o",
+            "PL",
+            "--to",
+            "columns",
+            "--chains-only",
+        ])
+        .output()
+        .unwrap();
+    let s = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(s.lines().count(), 3);
+}
+
+#[test]
+fn count_table_matches_sandwich() {
+    let j = json(&["count", "-o", "BU", "-n", "2..5", "--types", "--json"]);
+    let v = j["values"].as_array().unwrap();
+    assert_eq!(v.len(), 4);
+    assert_eq!(v[3]["orbits"], 666);
+    let types: u64 = v[3]["orbit_types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_u64().unwrap())
+        .sum();
+    assert_eq!(types, 666);
+}
+
+#[test]
+fn polytypes_of_close_packing() {
+    let j = json(&["polytypes", "-k", "6", "--json"]);
+    let p = &j["periods"][0];
+    assert_eq!(p["count"], 4);
+    let abc: Vec<&str> = p["polytypes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["abc"].as_str().unwrap())
+        .collect();
+    assert!(abc.contains(&"ABCABC"));
+    assert!(abc.contains(&"ABABAB"));
+}
+
+#[test]
+fn hetero_polynomial() {
+    let j = json(&[
+        "hetero", "--kind", "OneH", "--kind", "Janus1H", "-n", "2", "--json",
+    ]);
+    assert_eq!(j["values"][0]["total"], 33);
+    assert_eq!(j["values"][0]["polynomial"], "5 X0^2 + 12 X0 X1 + 16 X1^2");
+}
+
+#[test]
+fn group_of_jam() {
+    let j = json(&["group", "-o", "BBU", "--json"]);
+    assert_eq!(j["order"], 12);
+    assert_eq!(j["q"], 12);
+    assert_eq!(j["subgroup_classes"].as_array().unwrap().len(), 10);
+    assert_eq!(j["element_classes"][3]["name"], "tau_v");
+}

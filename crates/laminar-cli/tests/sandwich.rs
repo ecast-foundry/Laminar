@@ -10,7 +10,9 @@ fn list_options() {
         .success()
         .stdout(predicates::str::contains("PL"))
         .stdout(predicates::str::contains("OneH"))
-        .stdout(predicates::str::contains("Janus1T"));
+        .stdout(predicates::str::contains("Janus1T"))
+        .stdout(predicates::str::contains("sq:adjP"))
+        .stdout(predicates::str::contains("cp"));
 }
 
 #[test]
@@ -83,8 +85,15 @@ fn unknown_option_fails() {
 fn cif_without_reference_cell_fails() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     cmd.args([
-        "sandwich", "-n", "2", "--option", "PL",
-        "-e", "cif", "--output", "/tmp/laminar_test",
+        "sandwich",
+        "-n",
+        "2",
+        "--option",
+        "PL",
+        "-e",
+        "cif",
+        "--output",
+        "/tmp/laminar_test",
     ])
     .assert()
     .failure()
@@ -107,10 +116,17 @@ fn cif_export_end_to_end() {
 
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     cmd.args([
-        "sandwich", "-n", "2", "--option", "OneH",
-        "-e", "cif",
-        "--output", out_dir.path().to_str().unwrap(),
-        "--reference-cell", cell.path().to_str().unwrap(),
+        "sandwich",
+        "-n",
+        "2",
+        "--option",
+        "OneH",
+        "-e",
+        "cif",
+        "--output",
+        out_dir.path().to_str().unwrap(),
+        "--reference-cell",
+        cell.path().to_str().unwrap(),
     ])
     .assert()
     .success();
@@ -121,7 +137,12 @@ fn cif_export_end_to_end() {
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().map(|s| s == "cif").unwrap_or(false))
         .collect();
-    assert_eq!(entries.len(), 5, "expected 5 CIF files, got {}", entries.len());
+    assert_eq!(
+        entries.len(),
+        5,
+        "expected 5 CIF files, got {}",
+        entries.len()
+    );
 }
 
 #[test]
@@ -145,7 +166,9 @@ fn sandwich_json_count() {
 fn sandwich_json_stdout() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     let output = cmd
-        .args(["sandwich", "-n", "2", "--option", "PL", "-e", "stdout", "--json"])
+        .args([
+            "sandwich", "-n", "2", "--option", "PL", "-e", "stdout", "--json",
+        ])
         .output()
         .unwrap();
     assert!(output.status.success());
@@ -159,14 +182,171 @@ fn sandwich_json_stdout() {
 fn sandwich_verbose_stderr() {
     let mut cmd = Command::cargo_bin("laminar").unwrap();
     let output = cmd
-        .args(["sandwich", "-n", "2", "--option", "PL", "-e", "stdout", "-v"])
+        .args([
+            "sandwich", "-n", "2", "--option", "PL", "-e", "stdout", "-v",
+        ])
         .output()
         .unwrap();
     assert!(output.status.success());
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(
-        stderr.contains("symmetry=honeycomb"),
-        "expected 'symmetry=honeycomb' in stderr, got: {}",
+        stderr.contains("spec=jam/planar"),
+        "expected 'spec=jam/planar' in stderr, got: {}",
         stderr
     );
+}
+
+#[test]
+fn count_by_enumeration_agrees() {
+    for (opt, n, expected) in [
+        ("BU", "5", "666\n"),
+        ("sq:adjB", "4", "280\n"),
+        ("cp", "8", "36\n"),
+    ] {
+        for by in ["burnside", "enumeration"] {
+            Command::cargo_bin("laminar")
+                .unwrap()
+                .args([
+                    "--no-config",
+                    "sandwich",
+                    "-o",
+                    opt,
+                    "-n",
+                    n,
+                    "-q",
+                    "--by",
+                    by,
+                ])
+                .assert()
+                .success()
+                .stdout(expected);
+        }
+    }
+}
+
+#[test]
+fn large_counts_are_exact() {
+    // Janus1T, n = 30: far beyond 64 bits; JSON gives a string of digits.
+    let output = Command::cargo_bin("laminar")
+        .unwrap()
+        .args([
+            "--no-config",
+            "sandwich",
+            "-o",
+            "Janus1T",
+            "-n",
+            "30",
+            "-q",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(json["count"].is_string());
+    assert_eq!(json["method"], "burnside");
+}
+
+#[test]
+fn refuses_to_list_too_many() {
+    Command::cargo_bin("laminar")
+        .unwrap()
+        .args([
+            "--no-config",
+            "sandwich",
+            "-o",
+            "Janus1T",
+            "-n",
+            "12",
+            "-e",
+            "stdout",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("--force"));
+}
+
+#[test]
+fn stdout_in_columns_syntax() {
+    let output = Command::cargo_bin("laminar")
+        .unwrap()
+        .args([
+            "--no-config",
+            "sandwich",
+            "-o",
+            "OneH",
+            "-n",
+            "2",
+            "-e",
+            "stdout",
+            "--syntax",
+            "columns",
+        ])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        stdout.lines().any(|l| l == "+0+0/*j*j/(+k-k)(+k-k)"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn details_and_atoms() {
+    let output = Command::cargo_bin("laminar")
+        .unwrap()
+        .args([
+            "--no-config",
+            "sandwich",
+            "-o",
+            "OneH",
+            "--atoms",
+            "Mo,S",
+            "-n",
+            "2",
+            "-e",
+            "stdout",
+            "--details",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let ms = json["materials"].as_array().unwrap();
+    assert_eq!(ms.len(), 5);
+    assert!(ms[0]["chain"].as_str().unwrap().contains("Mo"));
+    let orbit_total: u64 = ms.iter().map(|m| m["orbit_size"].as_u64().unwrap()).sum();
+    // The orbits partition the 6² chains.
+    assert_eq!(orbit_total, 36);
+}
+
+#[test]
+fn poscar_export() {
+    use std::io::Write;
+    let mut cell = tempfile::NamedTempFile::new().unwrap();
+    writeln!(cell, "a = 3.16\nc = 12.30\nz_up = 1.56\nz_down = -1.56").unwrap();
+    let out_dir = tempfile::tempdir().unwrap();
+    Command::cargo_bin("laminar")
+        .unwrap()
+        .args([
+            "--no-config",
+            "sandwich",
+            "-o",
+            "OneH",
+            "--atoms",
+            "Mo,S",
+            "-n",
+            "2",
+            "-e",
+            "poscar",
+            "--output",
+            out_dir.path().to_str().unwrap(),
+            "--reference-cell",
+            cell.path().to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let n = std::fs::read_dir(out_dir.path()).unwrap().count();
+    assert_eq!(n, 5);
 }
