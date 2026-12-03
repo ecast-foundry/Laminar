@@ -1,0 +1,14 @@
+# Reference cell for FeSe-type layers (PbO type, square lattice).
+#
+#   laminar chain "*Fe+Se*Fe-Se/*Fe+Se*Fe-Se" -o pbo:fese -e cif --reference-cell examples/FeSe_PbO.toml
+#
+# The four sites of the cell are (0,0), (1/2,0), (1/2,1/2), (0,1/2): Fe on
+# (0,0) and (1/2,1/2), Se above (1/2,0) and below (0,1/2). a = 3.77 Å,
+# c = 5.52 Å per layer (bulk β-FeSe); set c to n × 5.52 for n layers.
+# z_up = 1.47 Å is the height of Se above the Fe plane.
+
+a = 3.77
+c = 11.04
+z_up = 1.47
+z_down = -1.47
+lattice = "square"
