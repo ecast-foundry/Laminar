@@ -26,3 +26,18 @@ x FeSe_shifted_bilayer      chain "+Se*Fe-Se*Fe/*Fe+Se*Fe-Se" -o pbo:fese --refe
 x FeSe_FeTe_Janus_bilayer   chain "+Se*Fe-Te*Fe/-Te*Fe+Se*Fe" -o pbo:janus --reference-cell $C/FeSeTe_PbO.toml
 x FeSe_polar_trilayer       chain "+Se*Fe@+x-Se*Fe@+x/+Se*Fe@+y-Se*Fe@+y/+Se*Fe@-x-Se*Fe@-x" -o pbo:polar --reference-cell examples/FeSe_PbO.toml
 x FeSe_antipolar_bilayer    chain "+Se*Fe@+x-Se*Fe@-x/+Se*Fe@+y-Se*Fe@-y" -o pbo:antipolar --reference-cell examples/FeSe_PbO.toml
+
+# The five MoS2 1H bilayers, to compare: equivalent or not.
+T=$(mktemp -d)
+$L materials -o OneH --atoms Mo,S -n 2 -e sandwich --output "$T" --reference-cell examples/MoS2_1H.toml 2>/dev/null
+i=1
+for f in "$T"/material_*.sandwich; do mv "$f" "$E/MoS2_1H_bilayer_$i.sandwich"; echo "MoS2_1H_bilayer_$i"; i=$((i + 1)); done
+rmdir "$T"
+
+# A heterostack: MoS2 on Janus WSSe (the first of its 12 materials).
+T=$(mktemp -d)
+$L hetero --kind OneH=Mo,S --kind Janus1H=W,S2,Se -n 2 --composition 1,1 -e sandwich \
+  --output "$T" --reference-cell $C/MoS2_WSSe_hetero.toml >/dev/null 2>&1
+mv "$T/hetero_n2_c1-1_000000.sandwich" "$E/MoS2_WSSe_hetero_bilayer.sandwich"
+echo MoS2_WSSe_hetero_bilayer
+rm -r "$T"

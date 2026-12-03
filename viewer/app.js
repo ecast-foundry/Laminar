@@ -11,6 +11,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import {
   add, along, centroid, decompose, describe, describePlan, endpoint, inv3, mulMV, norm,
@@ -31,7 +35,9 @@ renderer.toneMappingExposure = 1.05;
 view.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const BG_LIGHT = new THREE.Color('#ffffff');
+// Brighter than white: with ambient occlusion the picture is tone-mapped,
+// background included, and white would come out grey.
+const BG_LIGHT = new THREE.Color(12, 12, 12);
 const BG_DARK = new THREE.Color('#15161a');
 scene.background = BG_LIGHT;
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -46,6 +52,28 @@ persp.up.set(0, 0, 1);
 ortho.up.set(0, 0, 1);
 let camera = persp;
 let controls = makeControls(new THREE.Vector3());
+
+// Ambient occlusion: atoms shade each other where they nestle, as in a
+// photograph of a ball model. Labels are drawn on top, unshaded.
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+const gtao = new GTAOPass(scene, camera, 1, 1);
+gtao.blendIntensity = 1;
+gtao.updateGtaoMaterial({ radius: 2, distanceExponent: 1, thickness: 3, scale: 1.3, samples: 16 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+composer.addPass(renderPass);
+composer.addPass(gtao);
+composer.addPass(new OutputPass());
+const labelScene = new THREE.Scene();
+
+function draw() {
+  if (S.ao) composer.render();
+  else renderer.render(scene, camera);
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.render(labelScene, camera);
+  renderer.autoClear = true;
+}
 
 function makeControls(target) {
   const c = new OrbitControls(camera, renderer.domElement);
@@ -81,6 +109,9 @@ const S = {
   arrows: true,
   exaggerate: 1,
   duration: 2,
+  ao: true,
+  labels: 'layers', // none, layers, species, both
+  cmp: null, // the material compared: {doc, k, structure}
   busy: false,
   structure: null,
   helper: null,
@@ -233,10 +264,99 @@ function buildStructure(atoms) {
       }
     }
   }
-  root.userData = { atoms: items, bonds, layers };
+  root.userData = { atoms: items, bonds, layers, labels: makeLabels(items, layers, n) };
   updateDecor(root);
   if (S.cell) root.add(cellOutline());
   return root;
+}
+
+// ---------------------------------------------------------------- labels
+
+const textures = new Map();
+function textTexture(text, color) {
+  const dark = document.body.classList.contains('dark');
+  const key = `${text}|${color}|${dark}`;
+  if (!textures.has(key)) {
+    const px = 64;
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+    const font = `600 ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    ctx.font = font;
+    c.width = Math.ceil(ctx.measureText(text).width) + 28;
+    c.height = Math.ceil(px * 1.35);
+    ctx.font = font;
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = dark ? 'rgba(20,20,24,0.9)' : 'rgba(255,255,255,0.95)';
+    ctx.strokeText(text, 14, c.height / 2);
+    ctx.fillStyle = color;
+    ctx.fillText(text, 14, c.height / 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    textures.set(key, tex);
+  }
+  return textures.get(key);
+}
+
+function textSprite(text, color, size) {
+  const map = textTexture(text, color);
+  const m = new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
+  const sprite = new THREE.Sprite(m);
+  sprite.scale.set((size * map.image.width) / map.image.height, size, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+// Labels follow an atom: layer letters beside each layer, element symbols on
+// the atoms of the cell drawn.
+function makeLabels(items, layers, n) {
+  const out = [];
+  const dark = document.body.classList.contains('dark');
+  const ink = dark ? '#e8e8ea' : '#1d1d1f';
+  if (!S.noLetters && (S.labels === 'layers' || S.labels === 'both')) {
+    for (let l = 0; l < n; l++) {
+      const own = items.filter((it) => it.layer === l);
+      if (!own.length) continue;
+      const anchor = own.reduce((m, it) => (it.x[0] - it.x[1] * 0.3 < m.x[0] - m.x[1] * 0.3 ? it : m));
+      const sprite = textSprite(letter(S.letters[l]), S.colorBy === 'layer'
+        ? LAYER_COLORS[S.letters[l] % LAYER_COLORS.length] : ink, 1.3);
+      out.push({ sprite, anchor, offset: new THREE.Vector3(-2.2, 0, 0), group: layers[l] });
+    }
+  }
+  if (S.labels === 'species' || S.labels === 'both') {
+    for (const it of items) {
+      const f = S.toFrac(it.x);
+      if (f[0] < -1e-6 || f[0] >= 1 - 1e-6 || f[1] < -1e-6 || f[1] >= 1 - 1e-6) continue;
+      const sprite = textSprite(it.species, ink, 0.7);
+      const r = element(it.species).radius * S.size;
+      out.push({ sprite, anchor: it, offset: new THREE.Vector3(0, 0, r + 0.45), group: layers[it.layer] });
+    }
+  }
+  return out;
+}
+
+function updateLabels(root) {
+  for (const lb of root.userData.labels || []) {
+    lb.sprite.position.copy(lb.anchor.mesh.position).add(lb.offset).add(root.position);
+    lb.sprite.visible = lb.group.visible;
+  }
+}
+
+// A structure enters and leaves the scene with its labels.
+function mount(root) {
+  scene.add(root);
+  for (const lb of root.userData.labels || []) labelScene.add(lb.sprite);
+  updateLabels(root);
+}
+
+function unmount(root) {
+  scene.remove(root);
+  for (const lb of root.userData.labels || []) {
+    labelScene.remove(lb.sprite);
+    lb.sprite.material.dispose();
+  }
+  dispose(root);
 }
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -305,12 +425,10 @@ function dispose(obj) {
 }
 
 function show(atoms) {
-  if (S.structure) {
-    scene.remove(S.structure);
-    dispose(S.structure);
-  }
+  if (S.structure) unmount(S.structure);
   S.structure = buildStructure(atoms);
-  scene.add(S.structure);
+  mount(S.structure);
+  if (S.cmp) showCompare();
 }
 
 // The atoms shown, as records (without their meshes).
@@ -334,6 +452,12 @@ function frame(dir = new THREE.Vector3(0.38, -1, 0.3)) {
   // The atoms, not the cell: a slab's cell is mostly vacuum.
   const box = new THREE.Box3();
   for (const it of S.structure.userData.atoms) box.expandByPoint(new THREE.Vector3(...it.x));
+  if (S.cmp && S.cmp.structure) {
+    const off = S.cmp.structure.position;
+    for (const it of S.cmp.structure.userData.atoms) {
+      box.expandByPoint(new THREE.Vector3(...it.x).add(off));
+    }
+  }
   box.expandByScalar(1.5);
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   S.frame = { center: sphere.center, radius: sphere.radius };
@@ -348,6 +472,8 @@ function frame(dir = new THREE.Vector3(0.38, -1, 0.3)) {
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
   renderer.setSize(w, h);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
   persp.aspect = w / h;
   persp.updateProjectionMatrix();
   const r = S.frame.radius * 1.1;
@@ -366,6 +492,8 @@ function setCamera(next) {
   const target = controls.target.clone();
   controls.dispose();
   camera = next;
+  renderPass.camera = camera;
+  gtao.camera = camera;
   controls = makeControls(target);
   resize();
 }
@@ -496,9 +624,8 @@ function apply(g) {
     }
     const fresh = buildStructure(records || atomsOf(target));
     const finish = () => {
-      scene.add(fresh);
-      scene.remove(old);
-      dispose(old);
+      mount(fresh);
+      unmount(old);
       S.structure = fresh;
       hideHelper();
       S.busy = false;
@@ -589,6 +716,7 @@ function status(f) {
 }
 
 function panels() {
+  compareVerdict();
   const doc = S.doc;
   const m = doc.members[S.current];
   const n = doc.material.n;
@@ -680,6 +808,105 @@ function panels() {
   });
 }
 
+// ---------------------------------------------------------------- comparing
+
+// The material compared is drawn to the right, with its own cell and group;
+// the structure builders read their material from `S`, so it is lent to them.
+const CTX = ['doc', 'vectors', 'toFrac', 'letters', 'hidden', 'mono', 'noLetters'];
+function within(ctx, f) {
+  const saved = {};
+  for (const k of CTX) {
+    saved[k] = S[k];
+    S[k] = ctx[k];
+  }
+  try {
+    return f();
+  } finally {
+    for (const k of CTX) S[k] = saved[k];
+  }
+}
+
+function contextOf(doc) {
+  const vectors = doc.cell.vectors;
+  const W = inv3([0, 1, 2].map((i) => [0, 1, 2].map((j) => vectors[j][i])));
+  return {
+    doc,
+    vectors,
+    toFrac: (x) => mulMV(W, x),
+    letters: Array.from({ length: doc.material.n }, (_, i) => i),
+    hidden: new Set(),
+    mono: new Set(doc.members[0].atoms.map((x) => x.species)).size === 1,
+    noLetters: true,
+  };
+}
+
+// A chain as its atoms: names do not matter (`*j` and `*Mo` may be the same).
+const atomSet = (doc, k) => doc.members[k].atoms.map((a) => fracKey(a.species, a.frac)).sort().join('|');
+
+function loadCompare(doc, k = doc.material.given) {
+  if (S.cmp && S.cmp.structure) unmount(S.cmp.structure);
+  S.cmp = { doc, ctx: contextOf(doc), k, structure: null };
+  const sel = $('cmp-member');
+  sel.innerHTML = doc.members.map((m, i) => `<option value="${i}">${i} · ${m.chain}</option>`).join('');
+  sel.value = String(k);
+  $('cmp-box').style.display = '';
+  showCompare();
+  frame(camera.position.clone().sub(controls.target));
+  compareVerdict();
+}
+
+function showCompare() {
+  const c = S.cmp;
+  if (c.structure) unmount(c.structure);
+  c.structure = within(c.ctx, () => buildStructure(atomsOf(c.k)));
+  // To the right of the material shown, at the same height.
+  const box = (atoms) => {
+    const b = new THREE.Box3();
+    for (const it of atoms) b.expandByPoint(new THREE.Vector3(...it.x));
+    return b;
+  };
+  const a = box(S.structure.userData.atoms), b = box(c.structure.userData.atoms);
+  const ca = a.getCenter(new THREE.Vector3()), cb = b.getCenter(new THREE.Vector3());
+  c.structure.position.set(a.max.x - b.min.x + 6, ca.y - cb.y, ca.z - cb.z);
+  mount(c.structure);
+}
+
+function clearCompare() {
+  if (!S.cmp) return;
+  if (S.cmp.structure) unmount(S.cmp.structure);
+  S.cmp = null;
+  $('cmp-box').style.display = 'none';
+  $('cmp-examples').value = '';
+  frame(camera.position.clone().sub(controls.target));
+}
+
+function compareVerdict() {
+  if (!S.cmp) return;
+  const A = S.doc, B = S.cmp.doc;
+  const go = $('cmp-go');
+  go.style.display = 'none';
+  const same = (u, v) => u.every((r, i) => r.every((x, j) => Math.abs(x - v[i][j]) < 1e-4));
+  let html;
+  if (A.instance.name !== B.instance.name || A.material.n !== B.material.n) {
+    html = t('cmpOther');
+  } else if (!same(A.cell.vectors, B.cell.vectors)) {
+    html = t('cmpCell');
+  } else {
+    const target = atomSet(B, S.cmp.k);
+    const kA = S.atomSets.indexOf(target);
+    if (kA === S.current) html = t('cmpIdentical');
+    else if (kA >= 0) {
+      const g = mul(A.members[kA].elements[0], A.group.elements[S.h].inverse);
+      const label = A.group.elements[g].label;
+      html = t('cmpEquivalent', { g: label, k: kA });
+      go.textContent = t('cmpGo', { g: label });
+      go.onclick = () => apply(g);
+      go.style.display = '';
+    } else html = t('cmpInequivalent');
+  }
+  $('cmp-verdict').innerHTML = html;
+}
+
 // ---------------------------------------------------------------- loading
 
 function load(doc, name) {
@@ -699,6 +926,7 @@ function load(doc, name) {
   S.letters = Array.from({ length: doc.material.n }, (_, i) => i);
   S.mono = new Set(doc.members[0].atoms.map((x) => x.species)).size === 1;
   S.hidden = new Set();
+  S.atomSets = doc.members.map((_, i) => atomSet(doc, i));
   const displaced = doc.members[0].atoms.some((a) => /@/.test(a.token));
   $('displacements').style.display = displaced ? '' : 'none';
   hideHelper();
@@ -790,6 +1018,35 @@ $('dark').onchange = (e) => {
   redraw();
 };
 $('assemble').onclick = assemble;
+$('ao').onchange = (e) => (S.ao = e.target.checked);
+$('labels').onchange = (e) => {
+  S.labels = e.target.value;
+  redraw();
+};
+// Comparing: another chain of the orbit, an example or a file.
+$('cmp-examples').innerHTML = $('examples').innerHTML;
+$('cmp-examples').querySelector('option[value=""]').dataset.i18n = 'cmpExamples';
+$('cmp-orbit').onclick = () => S.doc && loadCompare(S.doc, (S.current + 1) % S.doc.members.length);
+$('cmp-examples').onchange = async (e) => {
+  if (!S.doc || !e.target.value) return;
+  try {
+    const r = await fetch(e.target.value);
+    loadCompare(await r.json());
+  } catch (err) {
+    alert(t('cannotRead', { url: e.target.value, why: err.message }));
+  }
+};
+$('cmp-open').onclick = () => $('cmp-file').click();
+$('cmp-file').onchange = (e) => {
+  const f = e.target.files[0];
+  if (f && S.doc) f.text().then((txt) => loadCompare(JSON.parse(txt)));
+};
+$('cmp-member').onchange = (e) => {
+  S.cmp.k = +e.target.value;
+  showCompare();
+  compareVerdict();
+};
+$('cmp-clear').onclick = clearCompare;
 $('all-layers').onclick = () => {
   S.hidden.clear();
   S.structure && S.structure.userData.layers.forEach((g) => (g.visible = true));
@@ -819,12 +1076,16 @@ function download(url, name) {
 $('png').onclick = () => {
   const w = view.clientWidth, h = view.clientHeight;
   const pr = renderer.getPixelRatio();
-  renderer.setPixelRatio(3);
-  renderer.setSize(w, h, false);
-  renderer.render(scene, camera);
+  const big = (r) => {
+    renderer.setPixelRatio(r);
+    renderer.setSize(w, h, false);
+    composer.setPixelRatio(r);
+    composer.setSize(w, h);
+  };
+  big(3);
+  draw();
   const url = renderer.domElement.toDataURL('image/png');
-  renderer.setPixelRatio(pr);
-  renderer.setSize(w, h, false);
+  big(pr);
   download(url, `${S.name}_m${S.current}.png`);
 };
 
@@ -859,7 +1120,9 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   keyLight.position.copy(camera.position).add(new THREE.Vector3(0, 0, S.frame.radius));
   keyLight.target.position.copy(controls.target);
-  renderer.render(scene, camera);
+  if (S.structure) updateLabels(S.structure);
+  if (S.cmp && S.cmp.structure) updateLabels(S.cmp.structure);
+  draw();
 });
 resize();
 
@@ -879,4 +1142,4 @@ setLang(new URLSearchParams(location.search).get('lang') || getLang());
 // For tests and links: ?file=examples/x.sandwich
 const param = new URLSearchParams(location.search).get('file');
 if (param) loadUrl(param);
-window.sandwich = { S, apply, goTo, assemble, load, camera: () => camera };
+window.sandwich = { S, apply, goTo, assemble, load, loadCompare, camera: () => camera };

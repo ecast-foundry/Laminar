@@ -15,7 +15,7 @@
 //!
 //! ```text
 //! {format: "sandwich", version: 1, generator, title,
-//!  instance: {name, description, spec, sites, placement},
+//!  instance: {name, description, spec, sites, placement, kinds?},
 //!  group: {order, mul[i][j], elements[i]: {label, class, flips, site_act,
 //!          inverse, op: {symbol, axis | normal, order}, frac 4×4, cart 4×4}},
 //!  cell: {lattice, mode, layers, a, b, c, gamma, vectors, spacing: {uniform: d},
@@ -36,7 +36,7 @@ use std::fmt;
 use serde_json::{json, Value};
 
 use laminar_core::canonical::{orbit, stabilizer};
-use laminar_core::{Instance, Spec, Syntax};
+use laminar_core::{ColumnarSpec, Instance, RowSystem, Spec, Syntax};
 
 use crate::placement_of;
 use crate::reference_cell::{Mode, Placement, ReferenceCell, ReferenceCellError, Spacing};
@@ -107,7 +107,33 @@ pub fn to_sandwich(
     mode: Mode,
     title: &str,
 ) -> Result<String, SandwichError> {
-    let rs = &inst.rows;
+    let named = Named {
+        name: inst.id.name(),
+        description: inst.id.description().to_string(),
+    };
+    rows_to_sandwich(&inst.rows, &named, cell, c, mode, title)
+}
+
+/// What a `.sandwich` file calls its rows: the instance, or the kinds of a
+/// heterostack.
+pub struct Named {
+    /// The name (`OneH`, or `OneH + Janus1H=Mo,S,Se`).
+    pub name: String,
+    /// A description.
+    pub description: String,
+}
+
+/// The `.sandwich` file of the material of the chain `c` (row indices of
+/// `rs`): an instance, or a heterostack (then `instance.kinds` names the
+/// kinds of layer).
+pub fn rows_to_sandwich(
+    rs: &RowSystem<ColumnarSpec>,
+    named: &Named,
+    cell: &ReferenceCell,
+    c: &[u16],
+    mode: Mode,
+    title: &str,
+) -> Result<String, SandwichError> {
     let spec = rs.spec();
     let group = spec.group();
     let placement = placement_of(spec);
@@ -187,14 +213,14 @@ pub fn to_sandwich(
     }
 
     let st = &given_structure;
-    let doc = json!({
+    let mut doc = json!({
         "format": "sandwich",
         "version": SANDWICH_VERSION,
         "generator": format!("Laminar {}", env!("CARGO_PKG_VERSION")),
         "title": title,
         "instance": {
-            "name": inst.id.name(),
-            "description": inst.id.description(),
+            "name": named.name,
+            "description": named.description,
             "spec": spec.name(),
             "sites": spec.r(),
             "placement": match placement {
@@ -232,5 +258,8 @@ pub fn to_sandwich(
         },
         "members": out_members,
     });
+    if rs.num_kinds() > 1 {
+        doc["instance"]["kinds"] = json!(rs.kind_names());
+    }
     Ok(serde_json::to_string_pretty(&doc).expect("JSON values serialize"))
 }

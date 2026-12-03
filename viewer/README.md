@@ -11,13 +11,15 @@ laminar chain "+0*j(+k-k)/*j(+k-k)+0" -o OneH -e sandwich \
 python3 -m http.server -d viewer 8000     # then open http://localhost:8000
 ```
 
-Nineteen examples cover every family of Laminar:
+Twenty-five examples cover every family of Laminar:
 - planar and buckled layers (graphene, h-BN, silicene);
 - TMDs (MoS₂ 2H and 3R, TiS₂ 1T, Janus MoSSe);
 - close packing (Cu fcc and hcp);
 - illustrative square and rectangular cells;
 - PbO-type FeSe (shifted, Janus FeSe/FeTe, Fe displaced: polar and
-  antipolar).
+  antipolar);
+- a heterostack, MoS₂ on Janus WSSe (`laminar hetero -e sandwich`);
+- the five MoS₂ 1H bilayers, all of them, to compare.
 
 `examples/make.sh` regenerates them from the cells in `examples/cells/`.
 Open another file with the button or drop it on the window. Opened from
@@ -38,6 +40,13 @@ What it does:
 - **The orbit.** A click goes to that chain by an element of the group
   (`g = e_k · h⁻¹`, with `h` the element that took the given chain to the
   one shown).
+- **Compare.** A second material is drawn on the right: another chain of
+  the orbit, an example or a file, and any member of its orbit. The panel
+  says whether the two are identical, equivalent (and by which element:
+  *Apply g* carries the material shown onto the other) or inequivalent,
+  i.e. different materials. Chains are compared by their atoms, so `*j`
+  and `*Mo` written for the same atom agree. Materials of another
+  instance, number of layers or reference cell are not compared.
 - **Layers.** A layer keeps a letter (A, B, …) that travels with it. After
   a flip, A is on top. Layers can be hidden, and *Ensamblar* drops them in
   one by one.
@@ -46,7 +55,11 @@ What it does:
   - in-plane replicas, atom size, bonds (different species, same layer,
     `1.15 (r₁ + r₂)`), the cell;
   - perspective or orthographic projection, dark background;
-  - views along `a`, `b`, `c`.
+  - views along `a`, `b`, `c`;
+  - labels: the letter of each layer, the element symbols of one cell, or
+    both; they are drawn on top, so they are never hidden;
+  - shading by ambient occlusion (GTAO), on by default: atoms shade each
+    other where they nestle, as in a photograph of a ball model.
 - **Export.** A PNG at 3× the screen resolution, and WebM video of the
   canvas, for talks and videos.
 

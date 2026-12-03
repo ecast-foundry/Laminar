@@ -5,13 +5,14 @@ use std::sync::Arc;
 use clap::Args;
 use serde::Serialize;
 
-use laminar_core::instances::jam::{jam_spec, OptionType};
+use laminar_core::instances::jam::{jam_spec, JamOption, OptionType};
 use laminar_core::instances::pbo::pbo_spec;
 use laminar_core::kinds::{composition, composition_polynomial, materials_with_composition};
 use laminar_core::token::parse_tokens;
-use laminar_core::{ColumnarSpec, InstanceId, RowSystem, Spec, Syntax, Token};
+use laminar_core::{ColumnarSpec, InstanceId, RowChain, RowSystem, Spec, Syntax, Token};
+use laminar_io::{Mode, Named};
 
-use crate::common::{parse_range, Result};
+use crate::common::{parse_range, rows_structure, write_file, ExportArgs, Result, Target};
 use crate::config::Config;
 use crate::materials::json_count;
 
@@ -40,12 +41,30 @@ pub struct HeteroArgs {
     /// Emit JSON.
     #[arg(long)]
     pub json: bool,
+
+    /// With --composition and one `n`: export those materials (`-e cif`,
+    /// `poscar`, `xyz`, `sandwich`, `jam`, `stdout`). Heights go by atom
+    /// name, so the same element at two heights in two kinds takes two
+    /// names (`--kind Janus1H=Mo,S2,Se` and `S2 = "S"` in the cell's
+    /// species_map, with its own entry in heights).
+    #[command(flatten)]
+    pub export: ExportArgs,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cell {
     Jam,
     Pbo,
+}
+
+/// A JAM option whose rows put `+a` in the plane: under the buckled spec
+/// of heterostacks, `+a` is above it.
+fn planar_signed(spec: &str) -> Option<JamOption> {
+    let name = spec.split_once('=').map_or(spec, |(n, _)| n);
+    match InstanceId::parse(name) {
+        Ok(InstanceId::Jam(o)) if matches!(o, JamOption::PL | JamOption::BPL) => Some(o),
+        _ => None,
+    }
 }
 
 fn kind_row(spec: &str) -> Result<(Cell, Vec<Token>)> {
@@ -135,10 +154,92 @@ struct HeteroOutput {
     group_order: usize,
     rows_per_kind: Vec<usize>,
     values: Vec<LayerCount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_dir: Option<String>,
     laminar_version: &'static str,
 }
 
-pub fn run(args: HeteroArgs, _cfg: &Config) -> Result<()> {
+/// Writes the materials of one composition (`chains`, rows of `rs`).
+/// Returns the files written and their directory.
+fn export_materials(
+    args: &HeteroArgs,
+    cfg: &Config,
+    rs: &RowSystem<ColumnarSpec>,
+    target: Target,
+    composition: &[u32],
+    chains: &[RowChain],
+    syntax: Syntax,
+) -> Result<(Vec<String>, Option<String>)> {
+    let name = args.kinds.join(" + ");
+    let n: u32 = composition.iter().sum();
+    let comp = composition
+        .iter()
+        .map(|k| k.to_string())
+        .collect::<Vec<_>>()
+        .join("-");
+    let texts = chains
+        .iter()
+        .map(|c| Ok(rs.decode(c).format(syntax)?))
+        .collect::<Result<Vec<String>>>()?;
+    match target {
+        Target::Stdout => {
+            for t in &texts {
+                println!("{t}");
+            }
+            Ok((Vec::new(), None))
+        }
+        Target::Jam => {
+            let dir = args.export.output_dir(cfg, "jam")?;
+            let path = dir.join(format!("hetero_n{n}_c{comp}.jam"));
+            let mut content = texts.join("\n");
+            content.push('\n');
+            let file = write_file(&path, &content)?;
+            Ok((vec![file], Some(dir.display().to_string())))
+        }
+        Target::Structure(written) => {
+            if let Some(o) = args.kinds.iter().find_map(|k| planar_signed(k)) {
+                return Err(format!(
+                    "{} puts its atoms `+a` in the plane, but heterostacks use the buckled spec, \
+                     where `+a` is above it: write that kind as a base row (`+0*j+0` for one \
+                     atom in the plane) to export it",
+                    o.name()
+                )
+                .into());
+            }
+            let what = written.extension();
+            let dir = args.export.output_dir(cfg, what)?;
+            let cell = args.export.reference_cell(cfg, what)?;
+            let mode = args.export.mode(Mode::Slab);
+            let named = Named {
+                name: name.clone(),
+                description: format!(
+                    "heterostack of {} kinds: {}",
+                    args.kinds.len(),
+                    composition
+                        .iter()
+                        .zip(&args.kinds)
+                        .map(|(k, n)| format!("{k} × {n}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            };
+            let mut files = Vec::with_capacity(chains.len());
+            for (i, (c, t)) in chains.iter().zip(&texts).enumerate() {
+                let title = format!("{name} n={n} #{i} {t}");
+                let s = rows_structure(rs, &named, &cell, c, mode, written, &title)?;
+                files.push(write_file(
+                    &dir.join(format!("hetero_n{n}_c{comp}_{i:06}.{what}")),
+                    &s,
+                )?);
+            }
+            Ok((files, Some(dir.display().to_string())))
+        }
+    }
+}
+
+pub fn run(args: HeteroArgs, cfg: &Config) -> Result<()> {
     if args.kinds.len() < 2 {
         return Err("a heterostack needs at least two --kind".into());
     }
@@ -161,8 +262,28 @@ pub fn run(args: HeteroArgs, _cfg: &Config) -> Result<()> {
                 .count()
         })
         .collect();
+    // Only an explicit -e exports: a default format in the config does not
+    // turn counting into writing files.
+    let target = match &args.export.export {
+        Some(_) => args.export.target(cfg, None)?,
+        None => None,
+    };
+    let range = parse_range(&args.layers)?;
+    if target.is_some() {
+        let ok = args.composition.as_ref().is_some_and(|s| {
+            range.start() == range.end() && s.iter().sum::<u32>() as usize == *range.start()
+        });
+        if !ok {
+            return Err(
+                "-e exports the materials of one composition: give --composition and one -n, \
+                 the sum of the composition"
+                    .into(),
+            );
+        }
+    }
+    let mut exported = (None, None);
     let mut values = Vec::new();
-    for n in parse_range(&args.layers)? {
+    for n in range {
         let p = composition_polynomial(&rs, n);
         let terms: Vec<Term> = p
             .terms()
@@ -174,7 +295,19 @@ pub fn run(args: HeteroArgs, _cfg: &Config) -> Result<()> {
         let materials = match &args.composition {
             Some(s) if s.iter().sum::<u32>() as usize == n => {
                 let mut list = Vec::new();
-                for c in materials_with_composition(&rs, n, None, s) {
+                let chains = materials_with_composition(&rs, n, None, s);
+                if let Some(t) = target {
+                    let (files, dir) = export_materials(&args, cfg, &rs, t, s, &chains, syntax)?;
+                    if !args.json && !files.is_empty() {
+                        eprintln!(
+                            "[laminar] wrote {} files to {}",
+                            files.len(),
+                            dir.as_deref().unwrap_or(".")
+                        );
+                    }
+                    exported = (Some(files), dir);
+                }
+                for c in chains {
                     debug_assert_eq!(&composition(&rs, &c), s);
                     list.push(Material {
                         chain: rs.decode(&c).format(syntax)?,
@@ -204,8 +337,14 @@ pub fn run(args: HeteroArgs, _cfg: &Config) -> Result<()> {
         group_order: rs.group().order(),
         rows_per_kind,
         values,
+        files: exported.0,
+        output_dir: exported.1,
         laminar_version: env!("CARGO_PKG_VERSION"),
     };
+    // -e stdout prints the chains alone.
+    if target == Some(Target::Stdout) && !args.json {
+        return Ok(());
+    }
     if args.json {
         println!("{}", serde_json::to_string_pretty(&out)?);
         return Ok(());

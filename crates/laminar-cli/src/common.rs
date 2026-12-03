@@ -9,8 +9,10 @@ use serde::Serialize;
 
 use laminar_core::canonical::stabilizer;
 use laminar_core::subgroups::class_of;
-use laminar_core::{Chain, Elt, Instance, InstanceId, RowChain, Spec, Syntax};
-use laminar_io::{export, placement_of, to_sandwich, Format, Mode, ReferenceCell};
+use laminar_core::{
+    Chain, ColumnarSpec, Elt, Instance, InstanceId, RowChain, RowSystem, Spec, Syntax,
+};
+use laminar_io::{export, placement_of, rows_to_sandwich, Format, Mode, Named, ReferenceCell};
 
 use crate::config::Config;
 
@@ -336,16 +338,34 @@ pub fn structure(
     written: Written,
     title: &str,
 ) -> Result<String> {
+    let named = Named {
+        name: inst.id.name(),
+        description: inst.id.description().to_string(),
+    };
+    rows_structure(&inst.rows, &named, cell, c, mode, written, title)
+}
+
+/// [`structure`] for any rows: those of an instance, or the kinds of a
+/// heterostack.
+pub fn rows_structure(
+    rs: &RowSystem<ColumnarSpec>,
+    named: &Named,
+    cell: &ReferenceCell,
+    c: &[u16],
+    mode: Mode,
+    written: Written,
+    title: &str,
+) -> Result<String> {
     match written {
         Written::File(format) => Ok(export(
-            &inst.rows.decode(c),
+            &rs.decode(c),
             cell,
-            placement_of(inst.rows.spec()),
+            placement_of(rs.spec()),
             mode,
             format,
             title,
         )?),
-        Written::Sandwich => Ok(to_sandwich(inst, cell, c, mode, title)?),
+        Written::Sandwich => Ok(rows_to_sandwich(rs, named, cell, c, mode, title)?),
     }
 }
 

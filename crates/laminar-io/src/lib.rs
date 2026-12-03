@@ -18,7 +18,7 @@ pub use reference_cell::{
     Atom, Lattice, Mode, Placement, ReferenceCell, ReferenceCellError, Spacing, Structure,
     DEFAULT_VACUUM,
 };
-pub use sandwich::{to_sandwich, SandwichError, SANDWICH_VERSION};
+pub use sandwich::{rows_to_sandwich, to_sandwich, Named, SandwichError, SANDWICH_VERSION};
 pub use symmetry::{isometries, Isometry, OpKind};
 
 /// The usual placement for a spec: planar when no element exchanges `+a`
