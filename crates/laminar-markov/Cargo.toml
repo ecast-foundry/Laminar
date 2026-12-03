@@ -8,3 +8,7 @@ description = "Sampling materials uniformly (MCMC over the orbits X_n / G)"
 [dependencies]
 laminar-core.workspace = true
 rand = "0.8"
+num-traits = "0.2"
+
+[dev-dependencies]
+serde_json = "1"

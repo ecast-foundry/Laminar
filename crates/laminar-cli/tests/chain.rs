@@ -651,7 +651,8 @@ fn sample_draws_canonical_materials() {
         .values()
         .map(|v| v.as_u64().unwrap())
         .sum();
-    assert_eq!(total, 10_000);
+    // Four chains by default, 10 000 draws each.
+    assert_eq!(total, 40_000);
     // The same seed gives the same samples.
     let a = json(&[
         "sample", "-o", "cp", "-n", "8", "--steps", "500", "--seed", "9", "--json",
@@ -660,4 +661,44 @@ fn sample_draws_canonical_materials() {
         "sample", "-o", "cp", "-n", "8", "--steps", "500", "--seed", "9", "--json",
     ]);
     assert_eq!(a["samples"], b["samples"]);
+}
+
+#[test]
+fn sample_reports_its_diagnostics() {
+    let j = json(&[
+        "sample",
+        "-o",
+        "PL",
+        "-n",
+        "7",
+        "--steps",
+        "50000",
+        "--thin",
+        "10",
+        "--seed",
+        "3",
+        "--diagnostics",
+        "--json",
+    ]);
+    let d = &j["diagnostics"];
+    assert_eq!(d["chains"], 4);
+    assert_eq!(d["draws_per_chain"], 5000);
+    // N(7) for PL, and every orbit type drawn about as often as it should.
+    assert_eq!(d["materials"], "196");
+    assert!(
+        d["warnings"].as_array().unwrap().is_empty(),
+        "{}",
+        d["warnings"]
+    );
+    for t in d["orbit_types"].as_array().unwrap() {
+        assert!(t["p"].as_f64().unwrap() > 1e-4, "{t}");
+    }
+    for o in d["observables"].as_array().unwrap() {
+        if let Some(r) = o["rhat"].as_f64() {
+            assert!(r < 1.01, "{o}");
+        }
+    }
+    // Without --diagnostics the JSON has none.
+    let j = json(&["sample", "-o", "PL", "-n", "4", "--steps", "200", "--json"]);
+    assert!(j.get("diagnostics").is_none());
 }
