@@ -317,6 +317,12 @@ function show(atoms) {
 const currentAtoms = () =>
   S.structure.userData.atoms.map(({ x, off, species, layer, token }) => ({ x, off, species, layer, token }));
 
+// Home: where the structure was drawn in its cell. Every motion ends, among
+// its lattice translates, nearest home, so the structure does not wander.
+function setHome() {
+  S.home = centroid(S.structure.userData.atoms.map((a) => a.x));
+}
+
 // Redraw the same atoms (a display option changed).
 function redraw() {
   if (S.doc && !S.busy) show(currentAtoms());
@@ -413,7 +419,7 @@ function hideHelper() {
 
 function planOf(g) {
   const c = centroid(S.structure.userData.atoms.map((a) => a.x));
-  return plan(S.doc.group.elements[g].cart, S.vectors, c);
+  return plan(S.doc.group.elements[g].cart, S.vectors, c, S.home);
 }
 
 function nameOf(g) {
@@ -484,7 +490,7 @@ function apply(g) {
     if (pl.mirror) {
       const species = atoms.map((a) => a.species);
       layered = layerSlides(mids, species, atoms.map((a) => a.layer), image, S.vectors,
-        latticeTurns(S.doc.cell.lattice));
+        latticeTurns(S.doc.cell.lattice), S.home);
       const places = layered ? layered.targets : slide(mids, species, image, S.vectors);
       records = places && places.map((t) => record(image[t.k], t.y));
     }
@@ -697,6 +703,7 @@ function load(doc, name) {
   $('displacements').style.display = displaced ? '' : 'none';
   hideHelper();
   show(atomsOf(S.current));
+  setHome();
   frame();
   panels();
   status(() => `${doc.title}`);
@@ -742,7 +749,10 @@ $('color-by').onchange = (e) => {
   panels();
 };
 const repatch = () => {
-  if (S.doc && !S.busy) show(atomsOf(S.current));
+  if (S.doc && !S.busy) {
+    show(atomsOf(S.current));
+    setHome();
+  }
 };
 for (const id of ['nx', 'ny']) {
   $(id).onchange = (e) => {

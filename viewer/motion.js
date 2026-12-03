@@ -184,11 +184,19 @@ function shifts(vectors) {
   return out;
 }
 
-const better = (d, best, c) => {
-  const key = [Math.round(norm(d.tau) * 1e4), norm(sub(d.p, c))];
-  return !best || key[0] < best.key[0] || (key[0] === best.key[0] && key[1] < best.key[1] - 1e-9)
-    ? key
-    : null;
+// In-plane distance.
+const flat = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1]);
+
+// The order of the candidates: the structure ends nearest home (so that
+// motions do not carry it away, however many are applied), then the least
+// screw or glide, then the axis nearest the structure.
+const better = (d, best, c, end, home) => {
+  const key = [Math.round(flat(end, home) * 1e3), Math.round(norm(d.tau) * 1e4), norm(sub(d.p, c))];
+  for (let i = 0; i < key.length; i++) {
+    if (!best || key[i] < best.key[i] - (i < 2 ? 0 : 1e-9)) return key;
+    if (key[i] > best.key[i] + (i < 2 ? 0 : 1e-9)) return null;
+  }
+  return null;
 };
 
 /** The reflection of `x` in the plane through `q` with unit normal `n`. */
@@ -206,16 +214,17 @@ export function reflect(mirror, x) {
  * centre of the final structure; a vertical mirror is drawn where it is.
  *
  * Returns `{proper, mirror: {n, q} | null, T}`, with T the lattice
- * translation added: the end point of x is `L x + t + T`.
+ * translation added: the end point of x is `L x + t + T`. T is chosen so
+ * that the structure (centre `c`) ends nearest `home` in the plane.
  */
-export function plan(m, vectors, c) {
+export function plan(m, vectors, c, home = c) {
   const L = linear(m);
   const t0 = translation(m);
   let best = null;
   if (det3(L) > 0) {
     for (const T of shifts(vectors)) {
       const proper = properMotion(L, add(t0, T), c);
-      const key = better(proper, best, c);
+      const key = better(proper, best, c, add(add(mulMV(L, c), t0), T), home);
       if (key) best = { key, proper, mirror: null, T };
     }
     return best;
@@ -238,7 +247,7 @@ export function plan(m, vectors, c) {
     const t1 = add(mulMV(M, add(t0, T)), mulMV(lin(I3, M, -1), q));
     const proper = properMotion(R, t1, c);
     // Least glide, then the plane nearest the structure.
-    const key = better(vertical ? { tau: proper.tau, p: q } : proper, best, c);
+    const key = better(vertical ? { tau: proper.tau, p: q } : proper, best, c, add(mulMV(L, c), t), home);
     if (key) best = { key, proper, mirror: { n, q }, T };
   }
   return best;
@@ -447,11 +456,12 @@ function assign(cost) {
  *
  * `mids[i]` are the atoms before the mirror, `species[i]`, `layers[i]`;
  * `member` the atoms of the image in the cell (`{species, cart}`); `angles`
- * the turns about z allowed (those of the lattice). Returns
+ * the turns about z allowed (those of the lattice); `home`, where layers
+ * should end (in the plane), if anywhere. Returns
  * `{targets: [{k, y}], moves: Map(layer → {c, theta, shift})}`, with the
  * path of an atom of layer l: `c + s·shift + R_z(s·theta)(x − c)`; or null.
  */
-export function layerSlides(mids, species, layers, member, vectors, angles) {
+export function layerSlides(mids, species, layers, member, vectors, angles, home = null) {
   const [a, b] = vectors;
   const det = a[0] * b[1] - a[1] * b[0];
   const inPlane = (v) => [(v[0] * b[1] - v[1] * b[0]) / det, (a[0] * v[1] - a[1] * v[0]) / det];
@@ -497,6 +507,9 @@ export function layerSlides(mids, species, layers, member, vectors, angles) {
             }
             if (!ok) continue;
             cost += 0.8 * Math.abs(theta); // a slide reads better than a turn
+            // A layer ends nearest home, so that layers stay together and in
+            // place however many mirrors are applied.
+            if (home) cost += 2 * flat(add(c, shift), home);
             if (!best || cost < best.cost - 1e-9) best = { cost, theta, shift, ks };
           }
         }
