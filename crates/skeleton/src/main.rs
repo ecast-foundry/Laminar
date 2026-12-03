@@ -1,80 +1,65 @@
-//! Fase 0.5: walking skeleton.
+//! Walking skeleton: the whole pipeline on one MoS₂ 1H bilayer.
 //!
-//! Validates the full pipeline (types → group → canon → io → CIF)
-//! on a hardcoded MoS2 1H bilayer. No CLI, no generation, no other options.
+//! instance → chain (rows and JAM columns) → κ (group and Column Theorem)
+//! → reference cell → CIF.
 //!
 //! Stop criterion:
-//! 1. `kappa_literal == kappa_fast` for the hardcoded chain.
-//! 2. CIF is written to `out/MoS2_1H.cif`.
-//! 3. pymatgen and ASE can read the CIF.
-//! 4. The CIF has the correct stoichiometry (2 Mo + 4 S).
+//! 1. κ by the group = κ by the Product and Column theorems;
+//! 2. the CIF is written to `out/MoS2_1H.cif`;
+//! 3. pymatgen and ASE can read it;
+//! 4. its stoichiometry is 2 Mo + 4 S.
 
-use std::collections::HashMap;
 use std::fs;
 
-use laminar_core::{canon::kappa_fast, canon::kappa_literal, JamChain, JamOption};
-use laminar_io::cif::to_cif;
-use laminar_io::ReferenceCell;
+use laminar_core::canonical::{kappa, kappa_columns};
+use laminar_core::instances::jam::JamOption;
+use laminar_core::{Chain, Syntax};
+use laminar_io::{placement_of, to_cif, ReferenceCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // 1. Hardcoded MoS2 1H bilayer.
-    //    Layer 0: Mo at 1a (*j, fixed-site), empty at 1b (+0), S buckled at 1c (+k-k).
-    //    Layer 1: same (2H stacking).
-    let chain = JamChain::parse("*j+0(+k-k)/*j+0(+k-k)", JamOption::OneH)?;
-    println!("[skeleton] parsed chain: {}", chain.raw());
-    println!("[skeleton] k = {}", chain.k());
-
-    // 2. Parity: kappa_literal == kappa_fast.
-    let k_lit = kappa_literal(&chain);
-    let k_fast = kappa_fast(&chain);
-    assert_eq!(
-        k_lit.raw(),
-        k_fast.raw(),
-        "kappa_literal != kappa_fast"
+    // 1. A MoS₂ 1H bilayer: Mo at 1a, nothing at 1b, S above and below 1c.
+    let rs = JamOption::OneH.row_system(Some(&["Mo".into(), "S".into()]))?;
+    let chain = Chain::parse("*Mo+0(+S-S)/*Mo+0(+S-S)", 3, Syntax::Rows, "X")?;
+    println!(
+        "[skeleton] chain (rows):    {}",
+        chain.format(Syntax::Rows)?
     );
-    println!("[skeleton] kappa parity OK: {}", k_fast.raw());
+    println!(
+        "[skeleton] chain (columns): {}",
+        chain.format(Syntax::Columns)?
+    );
+    let c = rs.encode(&chain, None)?;
 
-    // 3. ReferenceCell for MoS2 1H.
-    let mut species_map = HashMap::new();
-    species_map.insert("j".to_string(), "Mo".to_string());
-    species_map.insert("k".to_string(), "S".to_string());
-    let cell = ReferenceCell {
-        a: 3.16,
-        c: 12.30,
-        z_up: 1.56,
-        z_down: -1.56,
-        species_map,
-    };
+    // 2. κ two ways.
+    let by_group = rs.decode(&kappa(&rs, &c));
+    let by_columns = kappa_columns(rs.spec(), &chain).expect("JAM is a product spec with P = S3");
+    assert_eq!(
+        by_group, by_columns,
+        "κ by the group != κ by the Column Theorem"
+    );
+    println!("[skeleton] κ agrees: {by_group}");
+
+    // 3. Reference cell (the atoms are named, no species map needed).
+    let cell = ReferenceCell::hexagonal(3.16, 12.30, 1.56, -1.56);
 
     // 4. CIF.
-    let cif = to_cif(&chain, &cell, "P 1")?;
+    let cif = to_cif(&chain, &cell, placement_of(rs.spec()), "MoS2_1H bilayer")?;
     fs::create_dir_all("out")?;
     let path = "out/MoS2_1H.cif";
     fs::write(path, &cif)?;
-    println!("[skeleton] CIF written to {}", path);
+    println!("[skeleton] CIF written to {path}");
 
-    // 5. Stoichiometry check (internal, without external deps).
     let n_mo = cif.lines().filter(|l| l.contains(" Mo ")).count();
     let n_s = cif.lines().filter(|l| l.contains(" S ")).count();
-    println!("[skeleton] stoichiometry: {} Mo, {} S", n_mo, n_s);
+    println!("[skeleton] stoichiometry: {n_mo} Mo, {n_s} S");
     assert_eq!(n_mo, 2, "expected 2 Mo atoms");
     assert_eq!(n_s, 4, "expected 4 S atoms");
 
-    // 6. External validation (print commands for the user).
-    println!();
-    println!("[skeleton] validate with:");
+    println!("\n[skeleton] validate with:");
+    println!("  python3 -c 'from pymatgen.core import Structure; print(Structure.from_file(\"{path}\").composition)'");
     println!(
-        "  python3 -c 'from pymatgen.core import Structure; \
-         s = Structure.from_file(\"{}\"); print(s.composition)'",
-        path
+        "  python3 -c 'from ase.io import read; print(read(\"{path}\").get_chemical_formula())'"
     );
-    println!(
-        "  python3 -c 'from ase.io import read; \
-         a = read(\"{}\"); print(a.get_chemical_formula())'",
-        path
-    );
-
-    println!();
-    println!("[skeleton] Fase 0.5 PASSED");
+    println!("\n[skeleton] PASSED");
     Ok(())
 }
