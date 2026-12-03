@@ -1,22 +1,21 @@
 # Roadmap
 
-## v0.1.0 (Current) - Specification
-- Define workspace and crate structure.
-- Define public APIs via `todo!()` stubs.
+## v0.1.0 (released) — JAM on the honeycomb lattice
+- Parser for the 8 JAM options, canonicalization, canonical augmentation,
+  word classes, CIF export, CLI, Python bindings.
 
-## v0.2.0 - Core & Filtering
-- Implement `jam-core` parsing and symmetry operations.
-- Implement `canonjamr` canonical keys and O(m) filtering.
-- Benchmark against `canonJAM` (Python).
+## v0.2.0 (in progress, `0.2.0-dev`) — Rebuilt on Strata
+- Generic core of columnar G-sets (Strata's blueprint, stages 1–7):
+  vocabulary, specs and row systems, counting by profiles, the square,
+  rectangular and PbO-type cells, adjacency (close packing), periodic
+  chains (polytypes), kinds of layer (heterostacks).
+- Rows and JAM columns syntaxes; export of one chain and listing of its
+  orbit; POSCAR and extended XYZ.
+- Pending: Strata's export for the square and rectangular cells (to
+  replace the transcribed closed forms in the tests).
 
-## v0.3.0 - Augmentation
-- Implement `caugjamr` pruning algorithm.
-- Benchmark against `caugJAM` (Python).
-
-## v0.4.0 - Parallelization
-- Introduce Rayon for parallel candidate generation.
-- Target: \(n = 50\) layers in reasonable time.
-
-## v1.0.0 - Monte Carlo & Analysis
-- Add Monte Carlo sampling for infinite layer limits.
-- Finalize documentation and API stability.
+## Next
+- Sampling over the orbit space (`laminar-markov`, `spec/mcmc_design.md`)
+  and the `sample` command.
+- The PbO model with lateral displacements (polar and antipolar layers).
+- DFT case study; software paper; crates.io and PyPI.

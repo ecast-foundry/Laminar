@@ -57,6 +57,12 @@ enum Commands {
 }
 
 fn main() -> ExitCode {
+    // Die quietly when the reader of a pipe goes away (`laminar … | head`),
+    // as Unix tools do, instead of panicking on the next print.
+    #[cfg(unix)]
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
     let cli = Cli::parse();
     let cfg = if cli.no_config {
         config::Config::default()

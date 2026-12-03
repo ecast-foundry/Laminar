@@ -124,6 +124,13 @@ Stage 1 of the blueprint is the vocabulary. The main renames:
 | `k` for the number of layers (README, docs) | `n` | `k` is the period of a periodic stack |
 | "symmetry module", `StackingMode` | `Spec` | Strata's name for the data of a cell and its group |
 
+**Status (`0.2.0-dev`):** every rename above is done. `Cell` became
+`words::WordClass`; the stabilizer is classified by its class `U1…U10`;
+the element classes are named `e, v, tau, tau_v, omega, omega_v`; the
+hand-written counts are gone (the tests read `strata-jam.json`, copied
+to `crates/laminar-core/tests/data/`). Laminar now uses Strata's left
+action. See `docs/architecture.md` for the module map.
+
 The known discrepancies of Laminar v0.1.0 are listed in
 `notes/laminar/README.md`:
 - `Stabilizer` classifies by size;

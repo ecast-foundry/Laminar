@@ -1,5 +1,10 @@
 # Benchmarks (v0.1.0-alpha.3)
 
+> Measured on v0.1.0, before the rebuild on Strata (`kappa_fast`,
+> `augment_to(n, option)` are the v0.1 names; see `spec/CHANGELOG.md`).
+> The v0.2 benchmarks are `cargo bench -p laminar-core` (`canon`, `augment`);
+> the pymatgen validation is rerun by `experiments/validate_vs_pymatgen.py`.
+
 **Hardware:** AMD Ryzen 5 4600H, Fedora 44, Rust 1.98.1, release profile.
 **Date:** 2026-10-28.
 **Command:** `cargo bench -p laminar-core` (Criterion 0.5, `html_reports`).
