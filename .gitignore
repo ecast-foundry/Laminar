@@ -11,3 +11,6 @@ crates/laminar-py/.pytest_cache/
 crates/laminar-py/python/tests/__pycache__/
 **/__pycache__/
 *.pyc
+
+# Notas de trabajo privadas (decisiones, aclaraciones pendientes)
+notes/
