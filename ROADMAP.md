@@ -11,8 +11,8 @@
   chains (polytypes), kinds of layer (heterostacks).
 - Rows and JAM columns syntaxes; export of one chain and listing of its
   orbit; POSCAR and extended XYZ.
-- Pending: Strata's export for the square and rectangular cells (to
-  replace the transcribed closed forms in the tests).
+- Tests read every count from Strata's export (`strata-jam.json`),
+  including the square, rectangular and PbO-type cells.
 
 ## Next
 - Sampling over the orbit space (`laminar-markov`, `spec/mcmc_design.md`)
