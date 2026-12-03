@@ -6,7 +6,7 @@
 //! `Instances/PbO/Stacks.lean`, and `Instances/*/Chirality.lean`): base
 //! row, `q`, group order, the profile `(keeps, |Fix g|, |Fix g²|)` over the
 //! whole group, and the orbit counts, achiral orbits and chiral pairs for
-//! `2 ≤ n ≤ 16`. FeTe alone is not in that block; its counts are the
+//! `2 ≤ n ≤ 16`. FeTe alone (`orbits_fete`) is also checked against the
 //! all-marked coefficients of `FeSe/FeTe` in `heterostacks`.
 //!
 //! Also checked, with no number written here:
@@ -145,6 +145,11 @@ fn cells_match_strata() {
             assert_eq!(rs.q() as u64, nat(&opt["q"]), "{name}: q");
             assert_eq!(rs.group().order() as u64, order, "{name}: |G|");
             assert_eq!(rs.spec().r() as u64, nat(&cell["sites"]), "{name}: sites");
+            assert_eq!(
+                rs.spec().name(),
+                opt["spec"].as_str().unwrap(),
+                "{name}: spec"
+            );
 
             let mut ours: Vec<(bool, u64, u64)> =
                 profiles(&rs).iter().map(|p| (p.keeps, p.a, p.b)).collect();
@@ -183,7 +188,7 @@ fn cells_match_strata() {
             }
         }
     }
-    // Every non-JAM option is exported, except FeTe alone (next test).
+    // Every non-JAM option is exported.
     let mut expected: Vec<String> = InstanceId::all()
         .into_iter()
         .filter(|i| {
@@ -192,7 +197,6 @@ fn cells_match_strata() {
                 InstanceId::Sq(_) | InstanceId::Rect(_) | InstanceId::Pbo(_)
             )
         })
-        .filter(|i| !matches!(i, InstanceId::Pbo(PboOption::FeTe)))
         .map(|i| i.name())
         .collect();
     expected.sort();
@@ -200,7 +204,7 @@ fn cells_match_strata() {
     assert_eq!(seen, expected);
 }
 
-/// FeTe alone: stacks with every layer marked in `FeSe/FeTe`
+/// FeTe alone, a second way: stacks with every layer marked in `FeSe/FeTe`
 /// (`heterostacks`, `coeffs[n]`), `1 ≤ n ≤ 16`.
 #[test]
 fn pbo_fete_counts_are_the_all_marked_fese_fete_stacks() {
