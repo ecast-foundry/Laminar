@@ -41,6 +41,13 @@ pub fn jam_spec(o: OptionType) -> ColumnarSpec {
     };
     let spec =
         ColumnarSpec::flip_spec(name, 3, site_group, sigma).expect("S3 × Z/2 is a flip spec");
+    with_strata_names(spec)
+}
+
+/// Names the classes of a spec of `S₃ × ℤ/2` on three sites as Strata
+/// does: elements `e, v, tau, tau_v, omega, omega_v`, subgroups `U1 … U10`
+/// (JAM and close packing share the group).
+pub fn with_strata_names(spec: ColumnarSpec) -> ColumnarSpec {
     let el = |p: [usize; 3], v: bool| element(&spec, p, v);
     let element_names = vec![
         ("e".to_string(), el([0, 1, 2], false)),
