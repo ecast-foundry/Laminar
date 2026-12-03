@@ -79,9 +79,11 @@ written in either order and is stored as `(+a-b)`.
   by enumeration for small `n`, fixed points by brute force element by
   element); heterostacks `n = 1..16`; close-packed stacks `n = 1..16`
   and polytypes `k = 1..16`.
-- Square, rectangle and PbO type: relations proved in Strata (equal
-  profiles, `card_orbits_vertical`), Burnside = enumeration, and Strata's
-  closed forms (to be replaced by exported values).
+- Square, rectangle and PbO type: against the `cells` block of
+  `strata-jam.json` (base row, `q`, group order, profile over the group,
+  orbit counts `n = 2..16`); FeTe alone against the all-marked
+  coefficients of `FeSe/FeTe`; relations proved in Strata (equal
+  profiles, `card_orbits_vertical`) and Burnside = enumeration.
 - 110 Rust tests + 27 Python tests; parity with the published tables
   37/37; pymatgen validation 12/12.
 
