@@ -42,7 +42,8 @@
   button:disabled { opacity: .45; cursor: default; }
   .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
   main { position: relative; overflow: hidden; }
-  #view { position: absolute; inset: 0; }
+  #view { position: absolute; inset: 0; background: #ffffff; }
+  body.dark #view { background: #15161a; }
   #drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
           flex-direction: column; gap: 10px; color: var(--muted); pointer-events: none; }
   #drop.over { background: rgba(47, 111, 181, .08); outline: 2px dashed var(--accent); outline-offset: -12px; }
@@ -193,6 +194,7 @@
   <label class="row"><input id="ao" type="checkbox" checked> <span data-i18n="ao"></span></label>
   <label class="row"><input id="bonds" type="checkbox" checked> <span data-i18n="bonds"></span></label>
   <label class="row"><input id="cell" type="checkbox" checked> <span data-i18n="cell"></span></label>
+  <label class="row" data-i18n-title="columnsTitle"><input id="columns" type="checkbox"> <span data-i18n="columns2"></span></label>
   <label class="row"><input id="ortho" type="checkbox"> <span data-i18n="ortho"></span></label>
   <label class="row"><input id="dark" type="checkbox"> <span data-i18n="dark"></span></label>
   <div class="buttons" style="margin-top:6px">
@@ -205,9 +207,12 @@
 
   <h2 data-i18n="export"></h2>
   <div class="buttons">
-    <button id="png">PNG ×3</button>
+    <button id="png">PNG</button>
+    <select id="png-scale"><option value="2">×2</option><option value="3">×3</option><option value="4" selected>×4</option><option value="6">×6</option></select>
     <button id="rec" data-i18n="record"></button>
   </div>
+  <label class="row"><input id="png-transparent" type="checkbox" checked> <span data-i18n="pngTransparent"></span></label>
+  <label class="row"><input id="png-crop" type="checkbox" checked> <span data-i18n="pngCrop"></span></label>
 </aside>
 
 <main>

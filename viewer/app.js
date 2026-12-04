@@ -14,7 +14,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 import {
   add, along, centroid, decompose, describe, describePlan, endpoint, inv3, mulMV, norm,
@@ -31,18 +34,21 @@ const view = $('view');
 
 // ---------------------------------------------------------------- scene
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(window.devicePixelRatio);
+// The canvas is transparent: the page shows through it (white, or dark), and
+// an exported PNG keeps only the structure, with exact soft edges.
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0x000000, 0);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 view.appendChild(renderer.domElement);
 
+// Supersampling: the picture is drawn at least twice as fine as the screen and
+// the browser averages it down. With ambient occlusion this is what keeps the
+// shading smooth: its noise and its edges average out below a pixel.
+const screenRatio = () => Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+renderer.setPixelRatio(screenRatio());
+
 const scene = new THREE.Scene();
-// Brighter than white: with ambient occlusion the picture is tone-mapped,
-// background included, and white would come out grey.
-const BG_LIGHT = new THREE.Color(12, 12, 12);
-const BG_DARK = new THREE.Color('#15161a');
-scene.background = BG_LIGHT;
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -57,16 +63,62 @@ let camera = persp;
 let controls = makeControls(new THREE.Vector3());
 
 // Ambient occlusion: atoms shade each other where they nestle, as in a
-// photograph of a ball model. Labels are drawn on top, unshaded.
+// photograph of a ball model. Labels are drawn on top, unshaded. Edges are
+// smoothed by the supersampling, not by multisampling: a multisampled edge
+// would mix colours whose occlusion was computed for one side only, and show
+// a light rim. The occlusion is denoised without crossing edges.
 const composer = new EffectComposer(renderer);
 const renderPass = new RenderPass(scene, camera);
 const gtao = new GTAOPass(scene, camera, 1, 1);
 gtao.blendIntensity = 1;
-gtao.updateGtaoMaterial({ radius: 2, distanceExponent: 1, thickness: 3, scale: 1.3, samples: 16 });
-gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+gtao.updateGtaoMaterial({ radius: 2, distanceExponent: 1, thickness: 3, scale: 1.3, samples: 24 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 0.6, normalPhi: 8, radius: 7, rings: 3, samples: 24 });
+// Lines of the cell and the columns cast no occlusion (they are fat lines,
+// meshes to three, and would shade the atoms behind them).
+const hideForAO = gtao.overrideVisibility.bind(gtao);
+gtao.overrideVisibility = function () {
+  hideForAO();
+  this.scene.traverse((o) => {
+    if (o.userData.noAO) o.visible = false;
+  });
+};
+// The output, with alpha: tone mapping and sRGB on the colour itself (not on
+// colour × coverage), then premultiplied again for the transparent canvas, so
+// that edges over the page are neither dark nor light.
+const outputPass = new ShaderPass({
+  name: 'StraightAlphaOutput',
+  uniforms: { tDiffuse: { value: null }, exposure: { value: 1.05 } },
+  vertexShader: `varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float exposure; varying vec2 vUv;
+    vec3 sbFit(vec3 v) {
+      vec3 a = v * (v + 0.0245786) - 0.000090537;
+      vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+      return a / b;
+    }
+    vec3 sbAces(vec3 color) {
+      const mat3 IN = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+      const mat3 OUT = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+      color *= exposure / 0.6;
+      color = IN * color;
+      color = sbFit(color);
+      color = OUT * color;
+      return clamp(color, 0.0, 1.0);
+    }
+    vec3 sbSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+    void main() {
+      vec4 t = texture2D(tDiffuse, vUv);
+      float a = clamp(t.a, 0.0, 1.0);
+      if (a < 1e-4) { gl_FragColor = vec4(0.0); return; }
+      vec3 c = sbSrgb(sbAces(t.rgb / a));
+      gl_FragColor = vec4(c * a, a);
+    }`,
+});
+// Its own tone mapping and sRGB: three must not add (and redefine) its own.
+outputPass.material.toneMapped = false;
 composer.addPass(renderPass);
 composer.addPass(gtao);
-composer.addPass(new OutputPass());
+composer.addPass(outputPass);
 const labelScene = new THREE.Scene();
 
 function draw() {
@@ -112,6 +164,7 @@ const S = {
   size: 0.5,
   bonds: true,
   cell: true,
+  columns: false, // the columns: an axis through each site, across the stack
   arrows: true,
   exaggerate: 1,
   duration: 2,
@@ -272,7 +325,10 @@ function buildStructure(atoms) {
   }
   root.userData = { atoms: items, bonds, layers, labels: makeLabels(items, layers, n) };
   updateDecor(root);
-  if (S.cell) root.add(cellOutline());
+  const frameDecor = makeFrame(items);
+  root.add(frameDecor.group);
+  root.userData.frame = frameDecor;
+  root.userData.labels.push(...frameDecor.labels);
   return root;
 }
 
@@ -401,15 +457,153 @@ function updateDecor(root) {
   }
 }
 
-function cellOutline() {
-  const [a, b, c] = S.vectors.map((v) => new THREE.Vector3(...v));
-  const o = new THREE.Vector3();
-  const corners = [o, a, b, c, a.clone().add(b), a.clone().add(c), b.clone().add(c), a.clone().add(b).add(c)];
-  const edges = [[0, 1], [0, 2], [0, 3], [1, 4], [2, 4], [1, 5], [3, 5], [2, 6], [3, 6], [4, 7], [5, 7], [6, 7]];
-  const pts = edges.flatMap(([i, j]) => [corners[i], corners[j]]);
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+// ---------------------------------------------------------------- cell and columns
+
+// Lines keep their width on the screen (and in an export, the same width
+// relative to the picture): fat lines, in pixels of the drawing buffer.
+const lineMaterials = new Set();
+const LINE_PX = { cell: 1.6, column: 1.1 };
+function lineMaterial(color, px, opts = {}) {
+  const m = new LineMaterial({ color, linewidth: px, worldUnits: false, ...opts });
+  m.userData.px = px;
+  lineMaterials.add(m);
+  sizeLines(m);
+  return m;
+}
+function sizeLines(m) {
+  const pr = renderer.getPixelRatio();
+  m.resolution.set(view.clientWidth * pr, view.clientHeight * pr);
+  m.linewidth = m.userData.px * pr;
+}
+function fatLines(points, material, order = 0) {
+  const geo = new LineSegmentsGeometry().setPositions(points.flatMap((p) => [p.x, p.y, p.z]));
+  const l = new LineSegments2(geo, material);
+  if (material.dashed) l.computeLineDistances();
+  l.userData.noAO = true;
+  l.renderOrder = order;
+  return l;
+}
+
+// The colours of the sites (columns 0, 1, 2, 3), as in the figures of the book.
+const SITE_COLORS = ['#2b6cb0', '#c05621', '#2f855a', '#805ad5', '#b83280', '#2c7a7b'];
+
+// The vertical extent drawn: the whole cell for bulk; for a slab, the stack
+// (its atoms, with a margin), not the vacuum around it.
+function stackSpan(items) {
+  const doc = S.doc;
+  if (doc.cell.mode === 'bulk') return [0, S.vectors[2][2]];
+  let lo = Infinity, hi = -Infinity;
+  for (const it of items) {
+    lo = Math.min(lo, it.x[2]);
+    hi = Math.max(hi, it.x[2]);
+  }
+  const d = (doc.cell.spacing && doc.cell.spacing.uniform) || 3;
+  const pad = Math.min(1.6, 0.4 * d);
+  return [lo - pad, hi + pad];
+}
+
+// The fractional in-plane positions of the sites: from the file (all of them,
+// empty ones too) or, for older files, from the atoms that sit on them.
+function sitesOf() {
+  if (S.doc.cell.sites) return S.doc.cell.sites;
+  const r = S.doc.instance.sites, out = new Array(r).fill(null);
+  for (const m of S.doc.members) {
+    for (const at of m.atoms) {
+      if (!/@/.test(at.token) && out[at.site] === null) out[at.site] = [at.frac[0], at.frac[1]];
+    }
+  }
+  return out;
+}
+
+// The frame of the structure: its cell, as a box (in perspective) and as the
+// polygon a projection along a, b or c shows; and its columns, an axis through
+// each site of the patch drawn, with a ring where it ends on top.
+function makeFrame(items) {
+  const group = new THREE.Group();
   const dark = document.body.classList.contains('dark');
-  return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: dark ? 0x777777 : 0x888888 }));
+  const V = S.vectors.map((v) => new THREE.Vector3(...v));
+  const [a, b] = V;
+  const [z0, z1] = stackSpan(items);
+  const up = new THREE.Vector3(0, 0, 1);
+  const at = (p, z) => p.clone().setZ(z);
+  const O = new THREE.Vector3();
+  const views = {};
+  const labels = [];
+  const dashed = [];
+
+  if (S.cell) {
+    const ink = dark ? 0x9a9aa2 : 0x55555c;
+    const box = lineMaterial(ink, LINE_PX.cell);
+    const flat = lineMaterial(ink, LINE_PX.cell, { depthTest: false, depthWrite: false });
+    const bottom = [O, a, a.clone().add(b), b].map((p) => at(p, z0));
+    const top = bottom.map((p) => at(p, z1));
+    const ring = (ps) => ps.flatMap((p, i) => [p, ps[(i + 1) % ps.length]]);
+    views['3d'] = fatLines([...ring(bottom), ...ring(top), ...bottom.flatMap((p, i) => [p, top[i]])], box);
+    // Seen along c: the parallelogram a, b, over everything.
+    views.c = fatLines(ring(top), flat, 5);
+    // Seen along a (b): the parallelogram of b (a) and the height of the stack.
+    views.a = fatLines(ring([O, b, b.clone().add(up.clone().multiplyScalar(z1 - z0)), up.clone().multiplyScalar(z1 - z0)]
+      .map((p) => p.clone().add(new THREE.Vector3(0, 0, z0)))), flat, 5);
+    views.b = fatLines(ring([O, a, a.clone().add(up.clone().multiplyScalar(z1 - z0)), up.clone().multiplyScalar(z1 - z0)]
+      .map((p) => p.clone().add(new THREE.Vector3(0, 0, z0)))), flat, 5);
+    for (const v of Object.values(views)) group.add(v);
+  }
+
+  if (S.columns) {
+    const sites = sitesOf();
+    const i0 = -Math.floor((S.nx - 1) / 2), j0 = -Math.floor((S.ny - 1) / 2);
+    const ringGeo = new THREE.RingGeometry(0.11, 0.2, 32);
+    sites.forEach((f, j) => {
+      if (!f) return;
+      const color = SITE_COLORS[j % SITE_COLORS.length];
+      const mat = lineMaterial(new THREE.Color(color), LINE_PX.column,
+        { dashed: true, dashSize: 0.35, gapSize: 0.22, transparent: true, opacity: 0.75 });
+      dashed.push(mat);
+      const ringMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false });
+      const pts = [];
+      for (let i = i0; i < i0 + S.nx; i++) {
+        for (let k = j0; k < j0 + S.ny; k++) {
+          // The sites of the cells drawn, as the atoms are.
+          const p = a.clone().multiplyScalar(f[0] + i).add(b.clone().multiplyScalar(f[1] + k));
+          pts.push(at(p, z0), at(p, z1));
+          const rg = new THREE.Mesh(ringGeo, ringMat);
+          rg.position.copy(at(p, z1 + 0.02));
+          rg.userData.noAO = true;
+          group.add(rg);
+          if (i === 0 && k === 0) {
+            const sprite = textSprite(String(j), color, 0.8);
+            const anchor = { mesh: { position: at(p, z1).add(new THREE.Vector3(0.35, 0.35, 0.45)) } };
+            labels.push({ sprite, anchor, offset: new THREE.Vector3(), group: { visible: true } });
+          }
+        }
+      }
+      const cols = fatLines(pts, mat, 1);
+      group.add(cols);
+    });
+  }
+  return { group, views, labels, dashed };
+}
+
+// The cell as the view asks: in a projection along a, b or c (orthographic,
+// looking down that axis), the polygon of that projection; otherwise the box.
+const _dir = new THREE.Vector3();
+function axisOfView() {
+  if (camera !== ortho || !S.vectors) return '3d';
+  camera.getWorldDirection(_dir);
+  const near = (v) => Math.abs(_dir.dot(new THREE.Vector3(...v).normalize())) > 0.9995;
+  if (Math.abs(_dir.z) > 0.9995) return 'c';
+  if (near(S.vectors[0])) return 'a';
+  if (near(S.vectors[1])) return 'b';
+  return '3d';
+}
+function orientFrame(root) {
+  const fr = root && root.userData.frame;
+  if (!fr) return;
+  const axis = axisOfView();
+  for (const [k, v] of Object.entries(fr.views)) v.visible = k === axis;
+  // In a projection the columns of the cells behind coincide: solid lines,
+  // which read the same whatever the depth; in perspective, dashed.
+  for (const m of fr.dashed) m.dashed = axis === '3d';
 }
 
 function setOpacity(obj, o) {
@@ -426,7 +620,10 @@ function setOpacity(obj, o) {
 function dispose(obj) {
   obj.traverse((m) => {
     if (m.geometry && !SHARED.has(m.geometry)) m.geometry.dispose();
-    if (m.material) m.material.dispose();
+    if (m.material) {
+      lineMaterials.delete(m.material);
+      m.material.dispose();
+    }
   });
 }
 
@@ -480,6 +677,7 @@ function resize() {
   renderer.setSize(w, h);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(w, h);
+  for (const m of lineMaterials) sizeLines(m);
   persp.aspect = w / h;
   persp.updateProjectionMatrix();
   const r = S.frame.radius * 1.1;
@@ -1143,6 +1341,10 @@ $('cell').onchange = (e) => {
   S.cell = e.target.checked;
   redraw();
 };
+$('columns').onchange = (e) => {
+  S.columns = e.target.checked;
+  redraw();
+};
 $('arrows').onchange = (e) => {
   S.arrows = e.target.checked;
   redraw();
@@ -1155,7 +1357,6 @@ $('exag').oninput = (e) => {
 $('ortho').onchange = (e) => setCamera(e.target.checked ? ortho : persp);
 $('dark').onchange = (e) => {
   document.body.classList.toggle('dark', e.target.checked);
-  scene.background = e.target.checked ? BG_DARK : BG_LIGHT;
   redraw();
 };
 $('assemble').onclick = assemble;
@@ -1203,6 +1404,12 @@ document.querySelectorAll('[data-view]').forEach((b) => {
       b: bb.clone().negate(),
       c: new THREE.Vector3(0, -1e-3, 1),
     };
+    // Along an axis is a projection: orthographic, so that the cell is the
+    // polygon of the projection and not a box seen in perspective.
+    if (b.dataset.view !== 'side' && camera !== ortho) {
+      $('ortho').checked = true;
+      setCamera(ortho);
+    }
     frame(dirs[b.dataset.view]);
   };
 });
@@ -1214,19 +1421,72 @@ function download(url, name) {
   a.click();
 }
 
-$('png').onclick = () => {
+// A PNG of the view, drawn natively: at `scale` times the size on screen, from
+// a picture twice as fine again (supersampled), with a transparent background
+// (or the page's), cropped to what is drawn (alpha) with a margin.
+function exportPNG({ scale = 3, transparent = true, crop = true, margin = 0.04 } = {}) {
   const w = view.clientWidth, h = view.clientHeight;
-  const pr = renderer.getPixelRatio();
-  const big = (r) => {
+  const gl = renderer.getContext();
+  const limit = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), 8192);
+  const fine = Math.max(scale, Math.min(2 * scale, Math.floor(limit / Math.max(w, h))));
+  const setRatio = (r) => {
     renderer.setPixelRatio(r);
     renderer.setSize(w, h, false);
     composer.setPixelRatio(r);
     composer.setSize(w, h);
+    for (const m of lineMaterials) sizeLines(m);
   };
-  big(3);
+  const before = renderer.getPixelRatio();
+  setRatio(fine);
+  if (S.structure) orientFrame(S.structure);
   draw();
-  const url = renderer.domElement.toDataURL('image/png');
-  big(pr);
+  const W = Math.round(w * scale), H = Math.round(h * scale);
+  let out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  let ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(renderer.domElement, 0, 0, W, H);
+  setRatio(before);
+  if (crop) {
+    const px = ctx.getImageData(0, 0, W, H).data;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (px[4 * (y * W + x) + 3] > 3) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 >= x0) {
+      const m = Math.round(margin * Math.max(x1 - x0, y1 - y0));
+      const cw = x1 - x0 + 1 + 2 * m, ch = y1 - y0 + 1 + 2 * m;
+      const cut = document.createElement('canvas');
+      cut.width = cw;
+      cut.height = ch;
+      cut.getContext('2d').drawImage(out, x0, y0, x1 - x0 + 1, y1 - y0 + 1, m, m, x1 - x0 + 1, y1 - y0 + 1);
+      out = cut;
+      ctx = out.getContext('2d');
+    }
+  }
+  if (!transparent) {
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = getComputedStyle(view).backgroundColor;
+    ctx.fillRect(0, 0, out.width, out.height);
+  }
+  return out.toDataURL('image/png');
+}
+
+$('png').onclick = () => {
+  const url = exportPNG({
+    scale: +$('png-scale').value,
+    transparent: $('png-transparent').checked,
+    crop: $('png-crop').checked,
+  });
   download(url, `${S.name}_m${S.current}.png`);
 };
 
@@ -1261,8 +1521,14 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   keyLight.position.copy(camera.position).add(new THREE.Vector3(0, 0, S.frame.radius));
   keyLight.target.position.copy(controls.target);
-  if (S.structure) updateLabels(S.structure);
-  if (S.cmp && S.cmp.structure) updateLabels(S.cmp.structure);
+  if (S.structure) {
+    updateLabels(S.structure);
+    orientFrame(S.structure);
+  }
+  if (S.cmp && S.cmp.structure) {
+    updateLabels(S.cmp.structure);
+    orientFrame(S.cmp.structure);
+  }
   draw();
 });
 resize();
@@ -1286,4 +1552,4 @@ if (param) loadUrl(param);
 $('undo').onclick = undo;
 $('back').onclick = back;
 $('restart').onclick = restart;
-window.sandwich = { S, apply, undo, back, restart, goTo, assemble, load, loadCompare, camera: () => camera };
+window.sandwich = { S, apply, undo, back, restart, goTo, assemble, load, loadCompare, exportPNG, camera: () => camera };

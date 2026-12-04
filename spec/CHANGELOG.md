@@ -105,6 +105,15 @@ written in either order and is stored as `(+a-b)`.
   first: the viewer says whether the two are identical, equivalent (by
   which element) or inequivalent. Labels (layer letters, element symbols)
   and ambient occlusion are available.
+- **`.sandwich`: `cell.sites`**, the fractional in-plane position of each
+  site (column), empty ones included; tested against the atoms and against
+  `site_act` (`tests/sandwich.rs`). Older files still load.
+- **Sandwich: figures.** Supersampled rendering (no grain in the ambient
+  occlusion, no steps on edges) and a transparent canvas. PNG export at
+  ×2–×6, transparent and cropped to the structure by its alpha. The
+  columns (an axis per site, numbered, rings from above). Views along
+  `a`, `b`, `c` are orthographic, with the cell drawn as the polygon of
+  the projection; a slab's cell has the height of its stack.
 
 ### Close-packed heterostacks, orbit types with a rule, substrates
 
