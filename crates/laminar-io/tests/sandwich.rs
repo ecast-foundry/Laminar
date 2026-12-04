@@ -158,3 +158,53 @@ fn elements_are_named_as_symmetries() {
     assert_eq!(polar["cell"]["mode"], "slab");
     assert_eq!(polar["material"]["canonical"], 0);
 }
+
+/// The sites are where the columns are: each atom sits on the site of its
+/// column (up to its lateral displacement), and each element moves the sites
+/// as its `site_act` says, so a viewer can draw the columns, empty ones too.
+#[test]
+fn sites_are_the_columns_and_the_group_moves_them() {
+    let near = |u: f64, v: f64| {
+        let d = (u - v).rem_euclid(1.0);
+        d < 1e-6 || d > 1.0 - 1e-6
+    };
+    for id in InstanceId::all() {
+        let name = id.name();
+        let q = id.build(None).unwrap().rows.q() as u16;
+        let doc = sandwich(&name, &[0, q - 1], Mode::Slab);
+        let sites: Vec<[f64; 2]> = doc["cell"]["sites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| [f(&s[0]), f(&s[1])])
+            .collect();
+        assert_eq!(sites.len() as u64, doc["instance"]["sites"].as_u64().unwrap(), "{name}");
+        for m in doc["members"].as_array().unwrap() {
+            for a in m["atoms"].as_array().unwrap() {
+                if a["token"].as_str().unwrap().contains('@') {
+                    continue;
+                }
+                let s = sites[a["site"].as_u64().unwrap() as usize];
+                let p = &a["frac"];
+                assert!(near(f(&p[0]), s[0]) && near(f(&p[1]), s[1]), "{name}: {a}");
+            }
+        }
+        for el in doc["group"]["elements"].as_array().unwrap() {
+            let fr = &el["frac"];
+            let act = el["site_act"].as_array().unwrap();
+            for (j, s) in sites.iter().enumerate() {
+                let p = [s[0], s[1], 0.5];
+                let img: [f64; 2] = std::array::from_fn(|r| {
+                    (0..3).map(|k| f(&fr[r][k]) * p[k]).sum::<f64>() + f(&fr[r][3])
+                });
+                let t = sites[act[j].as_u64().unwrap() as usize];
+                assert!(
+                    near(img[0], t[0]) && near(img[1], t[1]),
+                    "{name}: {} sends site {j} to {img:?}, not to site {}",
+                    el["label"],
+                    act[j]
+                );
+            }
+        }
+    }
+}

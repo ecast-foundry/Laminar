@@ -68,14 +68,29 @@ What it does:
   - color by species or by layer;
   - in-plane replicas, atom size, bonds (different species, same layer,
     `1.15 (r₁ + r₂)`), the cell;
+  - the **columns**: an axis through each site, across the stack (column
+    `j` of the chain, from `cell.sites`), dashed, in the colour of its
+    site, numbered `0, 1, 2, …` as in the labels of the elements; seen
+    from above, a ring per site, so that empty sites (the centre of a
+    hexagon of graphene) are seen too;
   - perspective or orthographic projection, dark background;
-  - views along `a`, `b`, `c`;
+  - views along `a`, `b`, `c`: they are projections, so they switch to
+    the orthographic camera, and the cell is drawn as the polygon of the
+    projection (the parallelogram `a, b` from above; `b` or `a` by the
+    height of the stack from the side), over the atoms. In perspective
+    the cell is a box. For a slab the cell is drawn with the height of
+    the stack, not with its vacuum;
   - labels: the letter of each layer, the element symbols of one cell, or
     both; they are drawn on top, so they are never hidden;
   - shading by ambient occlusion (GTAO), on by default: atoms shade each
-    other where they nestle, as in a photograph of a ball model.
-- **Export.** A PNG at 3× the screen resolution, and WebM video of the
-  canvas, for talks and videos.
+    other where they nestle, as in a photograph of a ball model. The
+    picture is supersampled (drawn at least twice as fine as the screen),
+    so the shading has no grain and the edges no steps;
+  - lines (cell, columns) keep their width on the screen and in exports.
+- **Export.** A PNG at ×2, ×3, ×4 or ×6 the size on screen, itself drawn
+  twice as fine and averaged down; by default with a transparent
+  background and cropped to what is drawn (its alpha), with a small
+  margin. WebM video of the canvas, for talks and videos.
 
 How a motion is drawn (`motion.js`, tested in `test/`): in three
 dimensions, and without flattening anything.

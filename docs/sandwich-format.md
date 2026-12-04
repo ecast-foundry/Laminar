@@ -47,7 +47,8 @@ of `g` on the given chain and land exactly on `g · c`.
     }]
   },
   "cell": {lattice, mode: "slab" | "bulk", layers, a, b, c, gamma,
-           vectors (rows a, b, c, Å), spacing: {uniform: d}, vacuum, shift},
+           vectors (rows a, b, c, Å), spacing: {uniform: d}, vacuum, shift,
+           sites: [[x, y], …]},
   "material": {n, given, canonical: 0, orbit_size, stabilizer: [indices], achiral},
   "members": [{
     "chain": rows syntax, "columns": columns syntax,
@@ -57,6 +58,13 @@ of `g` on the given chain and land exactly on `g · c`.
 }
 ```
 
+- `cell.sites[j]` is the fractional in-plane position of site `j`, that
+  is, of column `j` of the chains, empty sites included (graphene leaves
+  one of its three sites empty in every layer). The elements move the
+  sites as `site_act` says: `frac` maps site `j` onto site `site_act[j]`
+  up to a lattice translation (`laminar-io/tests/sandwich.rs`). A viewer
+  draws the columns from it. Files written before it lack the field; a
+  reader can recover the occupied sites from the atoms (`site`, `frac`).
 - `members` is the orbit in increasing order, so `members[0]` is the
   canonical form κ. `given` is the chain the file was written for.
 - The `elements` of the members form a partition of the group into left

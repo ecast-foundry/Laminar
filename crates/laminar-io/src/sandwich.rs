@@ -19,7 +19,7 @@
 //!  group: {order, mul[i][j], elements[i]: {label, class, flips, site_act,
 //!          inverse, op: {symbol, axis | normal, order}, frac 4×4, cart 4×4}},
 //!  cell: {lattice, mode, layers, a, b, c, gamma, vectors, spacing: {uniform: d},
-//!        vacuum, shift},
+//!        vacuum, shift, sites[j]: [x, y]},
 //!  material: {n, given, canonical, orbit_size, stabilizer[], achiral},
 //!  members[k]: {chain, columns, elements[], atoms[]: {species, layer, site,
 //!               token, frac, cart}}}
@@ -30,6 +30,9 @@
 //! the chain the file was written for; `members[k].elements` are the `g`
 //! with `g · given = members[k]`. `frac` maps fractional coordinates of
 //! every member's cell (they share it); `cart` maps Cartesian ones (Å).
+//! `cell.sites[j]` is the fractional in-plane position of site `j`, the
+//! column `j` of the chains: empty sites included, so that a viewer can draw
+//! every column (added in Laminar 0.2; older files lack it).
 
 use std::fmt;
 
@@ -247,6 +250,12 @@ pub fn rows_to_sandwich(
             },
             "vacuum": st.vacuum,
             "shift": cell.shift,
+            "sites": (0..cell.lattice.sites())
+                .map(|j| {
+                    let (x, y) = cell.lattice.site(j);
+                    [round(x), round(y)]
+                })
+                .collect::<Vec<_>>(),
         },
         "material": {
             "n": c.len(),
