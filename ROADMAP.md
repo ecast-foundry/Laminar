@@ -13,7 +13,6 @@
   orbit; POSCAR and extended XYZ.
 - Tests read every count from Strata's export (`strata-jam.json`),
   including the square, rectangular and PbO-type cells.
-
 - Sampling over the orbit space (`laminar-markov`, `laminar sample`), with
   R̂, ESS and a check of the orbit types against the exact counts.
 - PbO-type layers with Fe displaced in the plane (polar and antipolar).
@@ -37,7 +36,8 @@ and comparing them.
      layers, `sq:adjP` and `sq:diagB`, the rectangular pairs.
 2. **Instances defined by the user.** `ColumnarSpec::new` and
    `RowSystem::generated` are general, but the CLI and Python only accept
-   the built-in names. Missing: a file with the sites, the generators of the
+   the built-in names (`hetero --kind` also takes a base row, on the JAM
+   cell and with at least two kinds). Missing: a file with the sites, the generators of the
    group and their actions, the base rows and the adjacency rule. Test:
    rewrite the built-in instances as files and get the same counts.
 3. **Theory of alphabets** (`Strata/Alphabets/`).
@@ -59,8 +59,9 @@ and comparing them.
    layer group) is missing.
 
 The twists of item 1 and the whole of item 3 need new blocks in Strata's
-export before their tests can be written. Open in Strata as well: composition polynomials with a rule that
-depends on the kinds of layer, layers of several sublayers, supercells.
+export before their tests can be written. Open in Strata as well:
+composition polynomials with a rule that depends on the kinds of layer,
+layers of several sublayers, supercells.
 
 ## Next
 - The coverage items above, in that order.
