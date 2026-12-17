@@ -10,7 +10,7 @@
 //! | module | what | Strata |
 //! |---|---|---|
 //! | [`group`], [`subgroups`] | finite groups, classes, table of marks | `Framework/SubgroupLattice.lean` |
-//! | [`token`] | the alphabet | `Instances/JAM/Tokens.lean` |
+//! | [`token`] | the alphabet | `Alphabets/Tokens.lean` |
 //! | [`spec`] | `Spec`, `ColumnarSpec`, flip specs | `Framework/Spec.lean`, `ProductSpec.lean`, `Flip.lean` |
 //! | [`chain`] | chains, rows and columns, syntaxes | `S.Chain n`, `Chain.column` |
 //! | [`row_system`] | `RowSystem::generated`, kinds | `RowSystem.generated` |
