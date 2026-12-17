@@ -14,3 +14,6 @@ crates/laminar-py/python/tests/__pycache__/
 
 # Notas de trabajo privadas (decisiones, aclaraciones pendientes)
 notes/
+
+# Configuración local de Claude Code
+.claude/
