@@ -1,7 +1,7 @@
 //! Chains: stacks written as `n × r` matrices of tokens.
 //!
 //! Strata: `S.Chain n` (`Framework/Spec.lean`), `Chain.column`
-//! (`Orbits/Columns.lean`). `c[i][j]` is the token of layer `i` at site
+//! (same file). `c[i][j]` is the token of layer `i` at site
 //! `j`; layer `0` is the bottom of the stack.
 //!
 //! A chain is written in one of two syntaxes ([`Syntax`]), separated by `/`:

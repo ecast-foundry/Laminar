@@ -21,7 +21,7 @@ Laminar is a Cargo workspace. Its core implements the definitions of
 |---|---|---|
 | `group` | `FiniteGroup` (from a multiplication, axioms checked), permutations, `Dihedral` | Mathlib groups, `DihedralGroup` |
 | `subgroups` | subgroups as bit sets, classes of conjugate subgroups, table of marks | `Framework/SubgroupLattice.lean`, `Burnside/SubgroupClasses.lean` |
-| `token` | `Token` = `+0`, `+a`, `-a`, `*a`, `(+a-b)`; sign; order | `Instances/JAM/Tokens.lean` |
+| `token` | `Token` = `+0`, `+a`, `-a`, `*a`, `(+a-b)`; sign; order | `Alphabets/Tokens.lean` |
 | `spec` | trait `Spec` (`site_act`, `token_act`, `layer_act`, `flips`); `ColumnarSpec`; flip specs | `Framework/Spec.lean`, `ProductSpec.lean`, `Flip.lean` |
 | `chain` | `Chain<S>`: rows, columns; syntaxes rows / columns / positions | `S.Chain n`, `Chain.column` |
 | `row_system` | `RowSystem::generated`, kinds, action tables on row indices | `RowSystem.generated` |

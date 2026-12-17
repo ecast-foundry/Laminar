@@ -1,6 +1,6 @@
 //! Tokens: the symbols of an alphabet (`A` in Strata).
 //!
-//! Strata: `Instances/JAM/Tokens.lean` (`Token Atom`: `zero`, `pos a`,
+//! Strata: `Alphabets/Tokens.lean` (`Token Atom`: `zero`, `pos a`,
 //! `neg a`, `fixed a`, `pair a b`; `Token.sign`). A token is a written
 //! object; it may encode one or more species ("atoms").
 //!
