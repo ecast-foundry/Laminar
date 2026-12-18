@@ -5,10 +5,8 @@ title: "Laminar: Infrastructure for laminar stacking (default: honeycomb symmetr
 abstract: >
   Laminar is a Rust workspace for the exact enumeration, canonicalization,
   classification, and export of stacking configurations in honeycomb
-  layered materials. The default (and only) instantiation in v0.1 targets
-  honeycomb layers with JAM notation; the architecture supports additional
-  symmetry modules and notations via the StackingMode trait. Ships with a
-  CLI and Python bindings.
+  layered materials, written in JAM notation. Ships with a CLI and Python
+  bindings.
 authors:
   - family-names: Castillo
     given-names: Edgar
