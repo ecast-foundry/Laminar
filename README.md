@@ -163,7 +163,7 @@ Laminar/
 │   └── skeleton/         # walking skeleton: chain → κ → CIF
 ├── docs/                 # strata.md (the reference), architecture.md
 ├── examples/             # reference cells, config, Python quickstart
-├── experiments/          # parity vs published tables, pymatgen validation
+├── experiments/          # pymatgen validation
 └── spec/                 # CHANGELOG, sampling design
 ```
 
@@ -176,7 +176,6 @@ The module map with each module's counterpart in Strata is in [`docs/architectur
 | Strata's export (`strata-jam.json`): 8 options × `n = 2..16`, heterostacks, close packing | every number, by counting and by enumeration |
 | square, rectangle, PbO type | relations proved in Strata, Burnside = enumeration, Strata's closed forms |
 | tests | 156 Rust + 31 Python, 0 failures |
-| counts vs published tables | 36/37 match; the other is an erratum of the paper (PL, n = 6: printed 66, Strata 70) |
 | pymatgen external validation | 12 cases: every CIF parses with the right formula, every orbit gives one structure up to isometry |
 
 Reproduce:
@@ -184,7 +183,6 @@ Reproduce:
 ```bash
 ./scripts/check.sh
 cargo test --workspace --release
-python experiments/parity_canonjam.py
 python experiments/validate_vs_pymatgen.py
 cd crates/laminar-py && source .venv/bin/activate && maturin develop --release && python -m pytest python/tests/ -v
 ```
@@ -197,7 +195,7 @@ cd crates/laminar-py && source .venv/bin/activate && maturin develop --release &
 | sampling | Markov chains over the orbit space | done |
 | `sample` CLI | with diagnostics (R̂, ESS, orbit types against the exact counts) | done |
 | DFT case study | | planned |
-| release | software paper, crates.io, PyPI | planned |
+| release | crates.io, PyPI | planned |
 
 Full history: [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
 

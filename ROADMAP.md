@@ -69,4 +69,4 @@ layers of several sublayers, supercells.
   (`spec/mcmc_design.md`, Q1).
 - A distance between layers that depends on the pair (`Spacing`).
 - Release of v0.2.0: merge, tag, Zenodo, crates.io and PyPI.
-- DFT case study; software paper.
+- DFT case study.
