@@ -154,7 +154,7 @@ Laminar/
 │   └── skeleton/         # esqueleto: cadena → κ → CIF
 ├── docs/                 # strata.md (la referencia), architecture.md
 ├── examples/             # celdas de referencia, configuración, quickstart de Python
-├── experiments/          # paridad con tablas publicadas, validación con pymatgen
+├── experiments/          # validación con pymatgen
 └── spec/                 # CHANGELOG, diseño del muestreo
 ```
 
@@ -167,7 +167,6 @@ El mapa de módulos con su contraparte en Strata está en [`docs/architecture.md
 | exportación de Strata (`strata-jam.json`): 8 opciones × `n = 2..16`, heteroapilamientos, empaquetamiento compacto | cada número, por conteo y por enumeración |
 | cuadrada, rectangular, tipo PbO | relaciones demostradas en Strata, Burnside = enumeración, fórmulas cerradas de Strata |
 | tests | 156 de Rust + 31 de Python, 0 fallos |
-| conteos vs tablas publicadas | 36/37 coinciden; el otro es una errata del artículo (PL, n = 6: impreso 66, Strata 70) |
 | validación externa con pymatgen | 12 casos: cada CIF se lee con la fórmula correcta, cada órbita da una sola estructura salvo isometría |
 
 Reproducir:
@@ -175,7 +174,6 @@ Reproducir:
 ```bash
 ./scripts/check.sh
 cargo test --workspace --release
-python experiments/parity_canonjam.py
 python experiments/validate_vs_pymatgen.py
 cd crates/laminar-py && source .venv/bin/activate && maturin develop --release && python -m pytest python/tests/ -v
 ```
@@ -188,7 +186,7 @@ cd crates/laminar-py && source .venv/bin/activate && maturin develop --release &
 | muestreo | cadenas de Markov sobre el espacio de órbitas | hecho |
 | CLI `sample` | con diagnósticos (R̂, ESS, tipos de órbita contra los conteos exactos) | hecho |
 | caso de estudio DFT | | planeado |
-| publicación | artículo de software, crates.io, PyPI | planeado |
+| publicación | crates.io, PyPI | planeado |
 
 Historial completo: [`spec/CHANGELOG.md`](spec/CHANGELOG.md).
 

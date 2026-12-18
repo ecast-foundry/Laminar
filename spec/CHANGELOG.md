@@ -19,6 +19,10 @@ over an alphabet of tokens, under one finite group acting on the sites,
 the tokens and the layers (a *columnar G-set*). JAM is one instance among
 five cells. No compatibility aliases are kept.
 
+**Not tied to any paper.** The comparison against the tables of the JAM
+papers (`experiments/parity_canonjam.py`) is removed: the papers are being
+rewritten, and Laminar's reference is Strata (`strata-jam.json`).
+
 ### Renames (Strata's `docs/NOTATION.md`)
 
 | v0.1 | v0.2 |
