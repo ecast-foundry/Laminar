@@ -48,7 +48,8 @@
 //!   (the flip `z ↦ −z` sends `+a` to `−a`); a height in `heights` is `> 0`;
 //! - V9: `d > 0`, `vacuum ≥ 0`;
 //! - V10: the chain has `*a@d` → `shift > 0` and a square or rectangular
-//!   lattice (the directions are its axes).
+//!   lattice (the directions are its axes);
+//! - V11: `a > 0`, and `b > 0` for a rectangular lattice (finite numbers).
 
 use std::collections::HashMap;
 use std::fmt;
@@ -351,8 +352,12 @@ impl ReferenceCell {
         Ok(cell)
     }
 
-    /// V9: `d > 0`, `vacuum ≥ 0`.
+    /// V9: `d > 0`, `vacuum ≥ 0`; V11: `a > 0`, `b > 0`.
     fn check_lengths(&self) -> Result<(), ReferenceCellError> {
+        let (a, b) = (self.a, self.b());
+        if !(a > 0.0 && b > 0.0 && a.is_finite() && b.is_finite()) {
+            return Err(ReferenceCellError::V11 { a, b });
+        }
         let d = self.spacing.least();
         if !(d > 0.0 && self.vacuum >= 0.0) {
             return Err(ReferenceCellError::V9 {
@@ -373,7 +378,7 @@ impl ReferenceCell {
         self.heights.get(atom).map_or(self.z_down, |h| -h)
     }
 
-    /// Checks the cell against a chain (rules V1–V9).
+    /// Checks the cell against a chain (rules V1–V11).
     pub fn validate(&self, chain: &Chain, placement: Placement) -> Result<(), ReferenceCellError> {
         if chain.r() != self.lattice.sites() {
             return Err(ReferenceCellError::V6 {
@@ -608,6 +613,8 @@ pub enum ReferenceCellError {
     V9 { d: f64, vacuum: f64 },
     /// Displaced atoms with `shift ≤ 0` or on a hexagonal lattice.
     V10 { shift: f64, lattice: &'static str },
+    /// `a ≤ 0` or `b ≤ 0` (or not finite).
+    V11 { a: f64, b: f64 },
     /// An atom name with no species.
     MissingSpecies(String),
 }
@@ -639,6 +646,10 @@ impl fmt::Display for ReferenceCellError {
             ReferenceCellError::V9 { d, vacuum } => write!(
                 f,
                 "V9: d = {d}, vacuum = {vacuum} (must have d > 0 and vacuum ≥ 0)"
+            ),
+            ReferenceCellError::V11 { a, b } => write!(
+                f,
+                "V11: a = {a}, b = {b} (the lattice parameters must be finite and > 0)"
             ),
             ReferenceCellError::V10 { shift, lattice } => write!(
                 f,
@@ -869,6 +880,29 @@ mod tests {
             bad.validate(&c, Placement::Planar),
             Err(ReferenceCellError::V9 { .. })
         ));
+    }
+
+    #[test]
+    fn lattice_v11() {
+        let c = chain("+0*j(+k-k)");
+        for a in [0.0, -3.0, f64::NAN, f64::INFINITY] {
+            let mut bad = cell(1.0, -1.0);
+            bad.a = a;
+            assert!(matches!(
+                bad.validate(&c, Placement::Planar),
+                Err(ReferenceCellError::V11 { .. })
+            ));
+        }
+        let mut bad = cell(1.0, -1.0);
+        bad.lattice = Lattice::Rectangular { b: 0.0 };
+        assert!(matches!(
+            bad.check_lengths(),
+            Err(ReferenceCellError::V11 { .. })
+        ));
+        let toml = |a: &str| format!("a = {a}\nd = 6\nz_up = 1.5\nz_down = -1.5\n");
+        assert!(ReferenceCell::from_toml_str(&toml("3")).is_ok());
+        let err = ReferenceCell::from_toml_str(&toml("0")).unwrap_err();
+        assert!(err.starts_with("V11"), "{err}");
     }
 
     #[test]

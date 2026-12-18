@@ -10,7 +10,8 @@ tables from the papers.
 Usage:
     python3 experiments/parity_canonjam.py
 
-Exit code: 0 if all counts match, 1 otherwise.
+Exit code: 0 if every count matches the paper or is a known erratum of the
+paper (ERRATA: Laminar must then give Strata's value), 1 otherwise.
 """
 
 import subprocess
@@ -20,16 +21,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BIN = REPO_ROOT / "target" / "release" / "laminar"
 
-# Paper 1, Table 3 (PL) and Paper 3, Table 4 (BU / OneH).
-#
-# NOTE on PL n=6: the paper lists 66, but the explicit Burnside
-# computation gives 70:
-#   (3^6 + 3^3 + 3 + 3*3^3) / 12 = (729 + 27 + 3 + 81)/12 = 70.
-# Laminar gives 70, and this is corroborated by exhaustive
-# kappa_literal == kappa_fast on all 729 PL chains at k=6.
-# We treat 70 as correct; see docs/discrepancies.md for details.
+# Paper 1, Table 3 (PL) and Paper 3, Table 4 (BU / OneH), as printed.
 EXPECTED = {
-    "PL":      {2: 2, 3: 4, 4: 10, 5: 25, 6: 70},
+    "PL":      {2: 2, 3: 4, 4: 10, 5: 25, 6: 66},
     "BPL":     {2: 5, 3: 21, 4: 120, 5: 666, 6: 3960},
     "BU":      {2: 5, 3: 21, 4: 120, 5: 666, 6: 3960},
     "BBU":     {2: 16, 3: 144, 4: 1776, 5: 20736},
@@ -37,6 +31,15 @@ EXPECTED = {
     "OneT":    {2: 5, 3: 21, 4: 120, 5: 666, 6: 3960},
     "Janus1H": {2: 16, 3: 144, 4: 1776, 5: 20736},
     "Janus1T": {2: 16, 3: 144, 4: 1776, 5: 20736},
+}
+
+
+# Printed values that are wrong, with the correct value. PL, n = 6: the paper
+# prints 66; Strata's closed form (`card_orbits_PL`, Instances/JAM/
+# Enumeration.lean) gives (3^3 + 1)(3^3 + 3) / 12 = 70, as does Burnside:
+# (3^6 + 3^3 + 3 + 3*3^3) / 12 = (729 + 27 + 3 + 81) / 12 = 70.
+ERRATA = {
+    ("PL", 6): 70,
 }
 
 
@@ -79,23 +82,35 @@ def main() -> int:
         print("[parity]   pip install canonJAM    # for direct comparison")
 
     failures = 0
-    print(f"{'option':6} {'n':>2}  {'laminar':>8}  {'paper':>6}  {'canonJAM':>8}  status")
-    print("-" * 55)
+    matches = 0
+    errata = 0
+    print(f"{'option':7} {'n':>2}  {'laminar':>8}  {'paper':>6}  {'correct':>7}  {'canonJAM':>8}  status")
+    print("-" * 64)
     for option, table in EXPECTED.items():
-        for n, expected in table.items():
+        for n, printed in table.items():
+            correct = ERRATA.get((option, n), printed)
             got = run_laminar(option, n)
             cj = run_canonjam(option, n) if have_canonjam else None
-            ok = got == expected and (cj is None or cj == expected)
-            status = "OK" if ok else "FAIL"
-            cj_str = "-" if cj is None else str(cj)
-            print(f"{option:6} {n:>2}  {got:>8}  {expected:>6}  {cj_str:>8}  {status}")
+            ok = got == correct and (cj is None or cj == correct)
             if not ok:
+                status = "FAIL"
                 failures += 1
+            elif correct != printed:
+                status = "ERRATUM (paper)"
+                errata += 1
+            else:
+                status = "OK"
+                matches += 1
+            cj_str = "-" if cj is None else str(cj)
+            print(f"{option:7} {n:>2}  {got:>8}  {printed:>6}  {correct:>7}  {cj_str:>8}  {status}")
 
+    total = sum(len(t) for t in EXPECTED.values())
+    print(f"\n[parity] {matches}/{total} counts match the paper; "
+          f"{errata} {'is an erratum' if errata == 1 else 'are errata'} of the paper "
+          f"(Laminar gives Strata's value).")
     if failures == 0:
-        print(f"\n[parity] all {sum(len(t) for t in EXPECTED.values())} counts match.")
         return 0
-    print(f"\n[parity] {failures} FAILURES.")
+    print(f"[parity] {failures} FAILURES.")
     return 1
 
 
