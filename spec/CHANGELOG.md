@@ -272,6 +272,8 @@ change under the group: `d(g·w, g·w′) = d(w, w′)`, or
   at `±h`. Janus MoSSe uses this: `examples/MoSSe_Janus1H.toml`.
 - **V8:** each value in `heights` must be `> 0`.
 - **V9:** `d > 0` and `vacuum ≥ 0`.
+- **V11:** `a > 0`, and `b > 0` for a rectangular lattice. A cell with
+  `a = 0` used to be accepted and wrote every atom of a layer at one point.
 
 **Writers.** Each file says what it is: a CIF comment
 (`# slab of 4 layers, vacuum 15.00 Å`), the POSCAR title, and in extended
