@@ -352,8 +352,9 @@ impl ReferenceCell {
         Ok(cell)
     }
 
-    /// V9: `d > 0`, `vacuum ≥ 0`; V11: `a > 0`, `b > 0`.
-    fn check_lengths(&self) -> Result<(), ReferenceCellError> {
+    /// V9: `d > 0`, `vacuum ≥ 0`; V11: `a > 0`, `b > 0`. Checked on reading
+    /// a cell and before every export.
+    pub fn check_lengths(&self) -> Result<(), ReferenceCellError> {
         let (a, b) = (self.a, self.b());
         if !(a > 0.0 && b > 0.0 && a.is_finite() && b.is_finite()) {
             return Err(ReferenceCellError::V11 { a, b });

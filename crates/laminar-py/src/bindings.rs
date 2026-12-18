@@ -644,19 +644,19 @@ impl PyReferenceCell {
                 ))
             }
         };
-        Ok(Self {
-            inner: ReferenceCell {
-                a,
-                spacing: Spacing::Uniform(d),
-                z_up,
-                z_down,
-                heights: heights.unwrap_or_default(),
-                vacuum,
-                shift,
-                species_map: species_map.unwrap_or_default(),
-                lattice,
-            },
-        })
+        let inner = ReferenceCell {
+            a,
+            spacing: Spacing::Uniform(d),
+            z_up,
+            z_down,
+            heights: heights.unwrap_or_default(),
+            vacuum,
+            shift,
+            species_map: species_map.unwrap_or_default(),
+            lattice,
+        };
+        inner.check_lengths().map_err(err)?;
+        Ok(Self { inner })
     }
 
     #[staticmethod]

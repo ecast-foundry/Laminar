@@ -1,68 +1,75 @@
 # pymatgen external validation
 
-> Measured on v0.1.0, before the rebuild on Strata (`kappa_fast`,
-> `augment_to(n, option)` are the v0.1 names; see `spec/CHANGELOG.md`).
-> The v0.2 benchmarks are `cargo bench -p laminar-core` (`canon`, `augment`);
-> the pymatgen validation is rerun by `experiments/validate_vs_pymatgen.py`.
-
-**Date:** 2026-10-28
-**Laminar version:** 0.1.0-alpha.4
-**pymatgen version:** 2026.10.24 (pymatgen-core 2026.10.16)
+**Date:** 2026-12-17
+**Laminar version:** 0.2.0-dev
+**pymatgen version:** 2026.10.24
 **Script:** `experiments/validate_vs_pymatgen.py`
 
 ## What this validates
 
-For each (option, n):
+For each (option, n), every material of `n` layers is exported to CIF as
+a slab (`laminar materials -e cif` writes the same files) and checked.
+Three checks can fail the run:
 
-1. **Parseability.** Every canonical chain from Laminar, exported to CIF
-   via `to_cif`, is parsed successfully by `pymatgen.core.Structure.from_str`.
-2. **Stoichiometry.** Each CIF has the expected atom counts per species
-   (e.g., Mo₂S₄ for MoS₂ with n=2).
-3. **No over-counting.** `StructureMatcher.group_structures` does **not**
-   find more groups than Laminar's `augment_to(n, option)`.
+1. **Parse.** pymatgen reads every CIF.
+2. **Formula.** Every CIF has the composition of `n` layers (Mo₂S₄ for
+   MoS₂ with `n = 2`).
+3. **Orbit.** Every chain of the orbit of a material gives the same
+   structure as its canonical chain, up to an isometry. A group element of
+   the spec that the geometry did not realize as an isometry would give
+   two different structures for one material, and this check would fail.
 
-`StructureMatcher` is more general than `G = S3 × Z/2`, so it may over-group
-(M < N). This is expected and not a bug. We only flag over-counting.
+The matcher is tight (`ltol = 0.01`, `stol = 0.01`, `angle_tol = 0.5°`):
+chains of one orbit give exactly isometric structures. It is also
+discriminating, so check 3 is not empty: with the same tolerances it tells
+every pair of different materials apart (column "pymatgen groups").
+
+A fourth number is information, not a check: how many groups pymatgen
+makes of the materials. Fewer groups than materials would mean two
+materials with isometric structures, that is, a symmetry outside the
+group of the spec. The count of materials is Strata's theorem; the
+structures are one geometric realization of it.
 
 ## Results
 
 ```
-option    n  classes  parsed  formula  pymatgen  status
-PL        2        2       2        2         2  OK
-BPL       2        5       5        5         5  OK
-BU        2        5       5        5         4  OK (1 merged)
-BBU       2       16      16       16        10  OK (6 merged)
-OneH      2        5       5        5         5  OK
-OneT      2        5       5        5         4  OK (1 merged)
-Janus1H   2       16      16       16        10  OK (6 merged)
-Janus1T   2       16      16       16        10  OK (6 merged)
-PL        3        4       4        4         3  OK (1 merged)
-BU        3       21      21       21        10  OK (11 merged)
-OneH      3       21      21       21        10  OK (11 merged)
-Janus1H   3      144     144      144        50  OK (94 merged)
+option    n materials orbit chains pymatgen groups  checks 1-3
+------------------------------------------------------------------
+PL        2         2            9               2  OK
+BPL       2         5           36               5  OK
+BU        2         5           36               5  OK
+BBU       2        16          144              16  OK
+OneH      2         5           36               5  OK
+OneT      2         5           36               5  OK
+Janus1H   2        16          144              16  OK
+Janus1T   2        16          144              16  OK
+PL        3         4           27               4  OK
+BU        3        21          216              21  OK
+OneH      3        21          216              21  OK
+Janus1H   3       144         1728             144  OK
 ```
 
-## Interpretation
+- Checks 1–3 pass in the 12 cases: 260 materials, 2 772 chains of their
+  orbits.
+- pymatgen joins no materials: as many groups as materials in every case.
 
-- **Parseability**: 100%. All N CIFs parse in every case.
-- **Stoichiometry**: 100%. All N CIFs have correct formula.
-- **No over-counting**: every case satisfies `pymatgen groups <= Laminar classes`.
-  Laminar never separates structures that pymatgen considers equivalent.
+## Earlier report (v0.1.0)
 
-The "merged" cases (e.g., BU n=3: 21 -> 10) are expected: `StructureMatcher`
-with `ltol=0.2, stol=0.3, angle_tol=5.0` is permissive and groups structures
-that are related by symmetry operations not in G. This is the natural
-behavior of a generic structure matcher; it is not a failure.
+The report of 2026-10-28 claimed "no over-counting" with a check that
+could not fail (`group_structures` never returns more groups than
+structures), and read its merges backwards: BU with `n = 3` gave 21
+materials in 10 pymatgen groups, which means that Laminar *did* separate
+structures pymatgen found equivalent. The likely cause was the export,
+not the count (the counts agree with Strata): v0.1 wrote each open stack
+as a periodic crystal whose period was the stack, so stacks equal up to a
+cyclic shift of their layers became one crystal; its `c` did not grow
+with `n` either, which put atoms on top of each other. Since v0.2 an open stack is written as a slab with vacuum,
+and a periodic crystal only for a polytype (`laminar polytypes -e`).
 
 ## Known limitations
 
-- **CIF metadata.** pymatgen warns `No _symmetry_equiv_pos_as_xyz type key
-  found` because our CIF uses `P 1` with explicit atoms but doesn't list
-  the (trivial) symmetry operations. Cosmetic; pymatgen still parses
-  correctly using the space group default. Tracked as D9.
-- **`StructureMatcher` tolerance.** `ltol=0.2, stol=0.3, angle_tol=5.0`
-  may merge structures that differ only by a symmetry operation not in G.
-  This is expected; we only flag over-counting, not over-grouping.
-- **n=4 not tested.** Too many CIFs (e.g., 120 for BU). `augment_to` is
-  validated against paper tables in `experiments/parity_canonjam.py`
-  (37/37 counts).
+- `n ≥ 4` is not run here (120 materials for BU, 1 776 for BBU). The
+  counts for `n` up to 16 are tested against Strata's export in
+  `crates/laminar-core/tests/`.
+- pymatgen warns about the `P 1` symmetry and its CIF parser API; the
+  script silences those warnings.

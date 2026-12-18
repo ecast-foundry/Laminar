@@ -448,7 +448,7 @@ pub fn sample(config: SampleConfig) -> SampleResult;
 - `step` is G-equivariant: `kappa_fast(step(g·x)) == kappa_fast(step(x))` for all g ∈ G (statistical; use N random x).
 - Detailed balance: exhaustive for k=2, PL, all x, y pairs (small).
 - `sample` returns N/thin + 1 samples.
-- Distributional checks (see §9): implemented in `experiments/mcmc_validate.py` (Python, using `laminar.sample`).
+- Distributional checks (see §9): implemented as Rust tests, `crates/laminar-markov/tests/uniform.rs` (uniformity) and `tests/diagnostics.rs` (R̂, ESS, orbit types against the exact counts).
 
 ### 11.4 CLI integration (Fase 7)
 
@@ -472,4 +472,4 @@ block if `--diagnostics`.
 
 ---
 
-**End of spec.** See `docs/bitacora.md` (once created) for Fase 6 progress.
+**End of spec.** Progress is recorded in `spec/CHANGELOG.md`.

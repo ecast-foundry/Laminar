@@ -47,10 +47,10 @@ Ambas sintaxis se leen y escriben en todas partes (`--syntax`, `--to`):
 | conteos exactos (Burnside por perfiles, precisión arbitraria) | materiales, puntos fijos por clase, marcas, tipos de órbita, aquirales, pares quirales |
 | apilamientos periódicos | politipos (Barlow `D_k` y polar `C_k`), símbolos de Hägg |
 | heteroapilamientos | varias clases de capa, polinomios de composición |
+| muestreo | uniforme sobre los materiales (MCMC), con reglas de adyacencia |
 | exportación | CIF, POSCAR, XYZ extendido (redes hexagonal, cuadrada, rectangular) |
 | interfaces | CLI, biblioteca de Rust, Python (PyO3) |
 
-Pendiente: muestreo (`laminar-markov`, especificado en `spec/mcmc_design.md`) y el modelo PbO con desplazamientos laterales.
 
 ## Inicio rápido
 
@@ -150,7 +150,7 @@ Laminar/
 │   ├── laminar-io/       # ReferenceCell; CIF, POSCAR, XYZ extendido
 │   ├── laminar-cli/      # materials, chain, orbit, compare, count, group, polytypes, hetero, modules
 │   ├── laminar-py/       # bindings PyO3
-│   ├── laminar-markov/   # muestreo (planeado)
+│   ├── laminar-markov/   # muestreo (MCMC, uniforme sobre los materiales)
 │   └── skeleton/         # esqueleto: cadena → κ → CIF
 ├── docs/                 # strata.md (la referencia), architecture.md
 ├── examples/             # celdas de referencia, configuración, quickstart de Python
@@ -166,9 +166,9 @@ El mapa de módulos con su contraparte en Strata está en [`docs/architecture.md
 |---|---|
 | exportación de Strata (`strata-jam.json`): 8 opciones × `n = 2..16`, heteroapilamientos, empaquetamiento compacto | cada número, por conteo y por enumeración |
 | cuadrada, rectangular, tipo PbO | relaciones demostradas en Strata, Burnside = enumeración, fórmulas cerradas de Strata |
-| tests | 110 de Rust + 27 de Python, 0 fallos |
-| conteos vs tablas publicadas | 37/37 |
-| validación externa con pymatgen | 12/12 casos, sin sobreconteo |
+| tests | 156 de Rust + 31 de Python, 0 fallos |
+| conteos vs tablas publicadas | 36/37 coinciden; el otro es una errata del artículo (PL, n = 6: impreso 66, Strata 70) |
+| validación externa con pymatgen | 12 casos: cada CIF se lee con la fórmula correcta, cada órbita da una sola estructura salvo isometría |
 
 Reproducir:
 
@@ -184,9 +184,9 @@ cd crates/laminar-py && source .venv/bin/activate && maturin develop --release &
 
 | etapa | descripción | estado |
 |---|---|---|
-| blueprint de Strata 1–7 | vocabulario, núcleo genérico, perfiles, otras celdas, adyacencia, politipos, clases de capa | hecho (datos de cuadrada/rectangular pendientes en la exportación de Strata) |
-| muestreo | cadenas de Markov sobre el espacio de órbitas | planeado |
-| CLI `sample` | con diagnósticos | planeado |
+| blueprint de Strata 1–7 | vocabulario, núcleo genérico, perfiles, otras celdas, adyacencia, politipos, clases de capa | hecho |
+| muestreo | cadenas de Markov sobre el espacio de órbitas | hecho |
+| CLI `sample` | con diagnósticos (R̂, ESS, tipos de órbita contra los conteos exactos) | hecho |
 | caso de estudio DFT | | planeado |
 | publicación | artículo de software, crates.io, PyPI | planeado |
 

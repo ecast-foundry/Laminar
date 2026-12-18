@@ -289,3 +289,11 @@ def test_to_sandwich():
     assert members[doc["material"]["given"]]["chain"] == "*j+0(+k-k)/+0*j(+k-k)"
     v = next(e for e in doc["group"]["elements"] if e["label"] == "v")
     assert v["op"]["symbol"] == "m"
+
+
+def test_reference_cell_lengths_are_checked_when_built():
+    # V11: the lattice parameter; V9: the spacing and the vacuum.
+    for kwargs in (dict(a=0.0, d=6.15), dict(a=-3.0, d=6.15),
+                   dict(a=3.16, d=0.0), dict(a=3.16, d=6.15, vacuum=-1.0)):
+        with pytest.raises(ValueError):
+            laminar.ReferenceCell(z_up=1.56, z_down=-1.56, **kwargs)
