@@ -56,8 +56,9 @@ governance remains with the founder.
 
 ## Licensing
 
-The code is dual-licensed under **AGPL-3.0-or-later**. Users may choose
-either license. See `LICENSE`.
+The code is licensed under **AGPL-3.0-or-later** (see `LICENSE`). Other
+terms, such as a commercial license, are available only from the copyright
+holder (see `NOTICE`).
 
 The name **Laminar**, the logo, and any related marks are governed by
 `TRADEMARK.md`.

@@ -6,7 +6,7 @@ The name **Laminar** and any associated logos are trademarks of
 ## What you can do
 
 - Use the name to refer to the official project.
-- Fork the code under MIT/Apache-2.0.
+- Fork the code under AGPL-3.0-or-later (see `LICENSE`).
 - Say "based on Laminar" or "compatible with Laminar".
 - Cite the project in academic work.
 
