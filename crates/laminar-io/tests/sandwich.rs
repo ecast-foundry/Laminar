@@ -178,7 +178,11 @@ fn sites_are_the_columns_and_the_group_moves_them() {
             .iter()
             .map(|s| [f(&s[0]), f(&s[1])])
             .collect();
-        assert_eq!(sites.len() as u64, doc["instance"]["sites"].as_u64().unwrap(), "{name}");
+        assert_eq!(
+            sites.len() as u64,
+            doc["instance"]["sites"].as_u64().unwrap(),
+            "{name}"
+        );
         for m in doc["members"].as_array().unwrap() {
             for a in m["atoms"].as_array().unwrap() {
                 if a["token"].as_str().unwrap().contains('@') {
