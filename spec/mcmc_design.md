@@ -314,10 +314,9 @@ X_k/G by enumeration (via `augment_to(k, ω)`). Then we can:
    by exhaustive enumeration that π(x) P(x, y) = π(y) P(y, x) for all
    x, y ∈ X_k. This is a test, not a runtime check.
 
-4. **Forbidden transitions.** The Paper 2 §8 lists transitions that
-   should never occur (PP → Pp, Pp → PP, Pp → Pp) for k ≤ 7. Verify that
-   the MCMC observes 0 such transitions in N steps. This is a strong
-   consistency check.
+4. **Forbidden transitions.** Dropped (2026-12-17): the list of
+   transitions between word classes came from an article, not from a
+   result of Strata, and Laminar does not depend on articles.
 
 5. **Stabilizer distribution.** For each option and k, compare the
    empirical distribution of |Stab(x)| to the exact one (from
