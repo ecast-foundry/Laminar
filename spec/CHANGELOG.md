@@ -23,6 +23,13 @@ five cells. No compatibility aliases are kept.
 papers (`experiments/parity_canonjam.py`) is removed: the papers are being
 rewritten, and Laminar's reference is Strata (`strata-jam.json`).
 
+**Removed: word classes.** The module `words` (`WordClass`: `PP`, `Pp`,
+`pP`, `Ap`), the `word` block of `laminar chain` and the Python
+`Chain.word`, `.word_class`, `.word_period` are gone until Strata
+formalizes the word classes; they came from an article, not from a result
+of Strata. Canonical augmentation (`augment`) stays: its counts are tested
+against Strata, and its proof is pending in Strata.
+
 ### Renames (Strata's `docs/NOTATION.md`)
 
 | v0.1 | v0.2 |

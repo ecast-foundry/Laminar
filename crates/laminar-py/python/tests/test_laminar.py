@@ -118,13 +118,6 @@ def test_orbit_function_in_columns():
     assert all(len(text.split("/")) == 3 for text, _ in members)
 
 
-def test_chain_word():
-    c = laminar.chain("*j+0(+k-k)/*j+0(+k-k)", option="OneH")
-    assert c.word == [0, 0]
-    assert c.word_class == "PP"
-    assert c.word_period == 1
-
-
 def test_chain_invalid():
     with pytest.raises(ValueError, match="row"):
         laminar.chain("invalid", option="PL")

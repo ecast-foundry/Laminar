@@ -125,7 +125,8 @@ Stage 1 of the blueprint is the vocabulary. The main renames:
 | "symmetry module", `StackingMode` | `Spec` | Strata's name for the data of a cell and its group |
 
 **Status (`0.2.0-dev`):** every rename above is done. `Cell` became
-`words::WordClass`; the stabilizer is classified by its class `U1…U10`;
+`WordClass` and was then removed (2026-12-17) until Strata formalizes
+the word classes; the stabilizer is classified by its class `U1…U10`;
 the element classes are named `e, v, tau, tau_v, omega, omega_v`; the
 hand-written counts are gone (the tests read `strata-jam.json`, copied
 to `crates/laminar-core/tests/data/`). Laminar now uses Strata's left

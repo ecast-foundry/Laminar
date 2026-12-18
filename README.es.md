@@ -166,7 +166,7 @@ El mapa de módulos con su contraparte en Strata está en [`docs/architecture.md
 |---|---|
 | exportación de Strata (`strata-jam.json`): 8 opciones × `n = 2..16`, heteroapilamientos, empaquetamiento compacto | cada número, por conteo y por enumeración |
 | cuadrada, rectangular, tipo PbO | relaciones demostradas en Strata, Burnside = enumeración, fórmulas cerradas de Strata |
-| tests | 156 de Rust + 31 de Python, 0 fallos |
+| tests | 153 de Rust + 30 de Python, 0 fallos |
 | validación externa con pymatgen | 12 casos: cada CIF se lee con la fórmula correcta, cada órbita da una sola estructura salvo isometría |
 
 Reproducir:
