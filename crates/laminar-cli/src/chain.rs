@@ -1,5 +1,5 @@
 //! `chain`: one chain: both syntaxes, κ, stabilizer, orbit size,
-//! chirality, word; export it (or its canonical form) as a structure.
+//! chirality; export it (or its canonical form) as a structure.
 
 use std::path::PathBuf;
 
@@ -7,7 +7,6 @@ use clap::Args;
 use serde::Serialize;
 
 use laminar_core::canonical::{is_canonical, kappa_with};
-use laminar_core::words::{minimal_period, word, word_class};
 use laminar_core::{InstanceId, Spec, Syntax};
 
 use crate::common::{
@@ -51,14 +50,6 @@ struct Writings {
 }
 
 #[derive(Serialize)]
-struct WordInfo {
-    word: Vec<u8>,
-    class: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    minimal_period: Option<usize>,
-}
-
-#[derive(Serialize)]
 struct ChainOutput {
     command: &'static str,
     option: String,
@@ -69,8 +60,6 @@ struct ChainOutput {
     /// An element g with g · chain = κ.
     to_canonical: String,
     stabilizer: StabilizerInfo,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    word: Option<WordInfo>,
     metadata: Metadata,
 }
 
@@ -115,14 +104,6 @@ pub fn run(args: ChainArgs, cfg: &Config) -> Result<()> {
     }
 
     let stab = stabilizer_info(&inst, &c);
-    let word_info = match inst.id {
-        InstanceId::Jam(o) => word(&chain, o).map(|w| WordInfo {
-            class: word_class(&w).to_string(),
-            minimal_period: minimal_period(&w),
-            word: w,
-        }),
-        _ => None,
-    };
     let out = ChainOutput {
         command: "chain",
         option: name.clone(),
@@ -132,7 +113,6 @@ pub fn run(args: ChainArgs, cfg: &Config) -> Result<()> {
         is_canonical: is_canonical(&inst.rows, &c),
         to_canonical: element_name(&inst, g),
         stabilizer: stab,
-        word: word_info,
         metadata: metadata(&inst, out_syntax),
     };
     if args.json {
@@ -184,12 +164,6 @@ pub fn run(args: ChainArgs, cfg: &Config) -> Result<()> {
             "chiral: the stack turned over is another material"
         }
     );
-    if let Some(w) = &out.word {
-        let period = w.minimal_period.map_or("not periodic".to_string(), |p| {
-            format!("minimal period {p}")
-        });
-        println!("word         {:?}   class {}   {period}", w.word, w.class);
-    }
     Ok(())
 }
 

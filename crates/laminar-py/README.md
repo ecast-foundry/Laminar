@@ -43,7 +43,6 @@ c.rows                    # '+0*j(+k-k)/*j+0(+k-k)'
 c.canonical().rows        # κ
 c.to_canonical            # an element g with g · c = κ
 c.stabilizer()            # {'order', 'class', 'elements', 'orbit_size', 'achiral'}
-c.word, c.word_class      # JAM word and its class (PP, Pp, pP, Ap)
 
 # Its whole orbit, with the group elements that produce each chain
 for chain, elements in c.orbit():
@@ -103,7 +102,6 @@ names of the placeholder atoms `j, k, l` of the base row.
 | `.n`, `.rows`, `.columns`, `.positions`, `.format(syntax)` | the chain |
 | `.canonical()`, `.is_canonical`, `.to_canonical`, `.equivalent(other)` | κ |
 | `.stabilizer()`, `.orbit_size`, `.achiral`, `.orbit()` | symmetry |
-| `.word`, `.word_class`, `.word_period` | JAM words |
 | `.export(cell, format, mode="slab")`, `.to_cif(cell, mode)`, `.to_ase(cell, mode)` | structures (`slab` or `bulk`) |
 
 ### `ReferenceCell(a, *, d=None, c=None, layers=None, z_up=0.0, z_down=0.0, heights=None, vacuum=15.0, species_map=None, lattice="hexagonal", b=None)`

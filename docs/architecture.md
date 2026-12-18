@@ -32,7 +32,6 @@ Laminar is a Cargo workspace. Its core implements the definitions of
 | `periodic` | periodic chains; `D_k ×_ε G` and `C_k × G⁺`; fixed points by twisted blocks and cut-open reflections | `Framework/AdjacencyPeriodic.lean`, `PeriodicWalks.lean` |
 | `kinds`, `poly` | heterostacks; composition polynomials | `Framework/Kinds.lean`, `AdjacencyKinds.lean` |
 | `instances` | JAM, square, rectangle, PbO type, close packing; `InstanceId::parse` | `Instances/` |
-| `words` | words of JAM chains and their classes `PP`, `Pp`, `pP`, `Ap` | *Stacking as Words* |
 
 ## Design
 

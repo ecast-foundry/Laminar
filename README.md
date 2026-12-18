@@ -175,7 +175,7 @@ The module map with each module's counterpart in Strata is in [`docs/architectur
 |---|---|
 | Strata's export (`strata-jam.json`): 8 options × `n = 2..16`, heterostacks, close packing | every number, by counting and by enumeration |
 | square, rectangle, PbO type | relations proved in Strata, Burnside = enumeration, Strata's closed forms |
-| tests | 156 Rust + 31 Python, 0 failures |
+| tests | 153 Rust + 30 Python, 0 failures |
 | pymatgen external validation | 12 cases: every CIF parses with the right formula, every orbit gives one structure up to isometry |
 
 Reproduce:

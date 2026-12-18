@@ -29,7 +29,6 @@ fn chain_reports_both_syntaxes_and_the_canonical_form() {
     assert_eq!(j["stabilizer"]["class"], "U4");
     assert_eq!(j["stabilizer"]["orbit_size"], 6);
     assert_eq!(j["stabilizer"]["achiral"], true);
-    assert_eq!(j["word"]["class"], "pP");
 }
 
 #[test]

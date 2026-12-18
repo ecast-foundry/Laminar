@@ -21,7 +21,6 @@
 //! | [`periodic`] | periodic chains, polytypes | `Framework/AdjacencyPeriodic.lean`, `PeriodicWalks.lean` |
 //! | [`kinds`], [`poly`] | heterostacks by composition | `Framework/Kinds.lean`, `AdjacencyKinds.lean` |
 //! | [`instances`] | JAM, square, rectangle, PbO, close packing | `Instances/` |
-//! | [`words`] | words of JAM chains and their classes | *Stacking as Words* |
 
 pub mod adjacency;
 pub mod augment;
@@ -37,7 +36,6 @@ pub mod row_system;
 pub mod spec;
 pub mod subgroups;
 pub mod token;
-pub mod words;
 
 pub use chain::{Chain, ChainError, Syntax};
 pub use group::{Elt, FiniteGroup};

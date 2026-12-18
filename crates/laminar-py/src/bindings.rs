@@ -18,7 +18,6 @@ use laminar_core::instances::close_packed::hagg_symbol;
 use laminar_core::periodic::{minimal_period, PeriodGroup, PeriodicSystem};
 use laminar_core::row_system::write_row;
 use laminar_core::subgroups::{class_of, table_of_marks};
-use laminar_core::words::{minimal_period as word_period, word, word_class};
 use laminar_core::{BigUint, Elt, Instance, InstanceId, RowChain, Spec, Syntax};
 use laminar_io::{
     export, placement_of, to_sandwich, Format, Lattice, Mode, ReferenceCell, Spacing,
@@ -351,14 +350,6 @@ pub struct PyChain {
 }
 
 impl PyChain {
-    /// The word of a JAM chain.
-    fn jam_word(&self) -> Option<Vec<u8>> {
-        match self.inst.id {
-            InstanceId::Jam(o) => word(&self.inst.rows.decode(&self.c), o),
-            _ => None,
-        }
-    }
-
     fn text(&self, syn: Syntax) -> PyResult<String> {
         self.inst.rows.decode(&self.c).format(syn).map_err(err)
     }
@@ -485,24 +476,6 @@ impl PyChain {
                 )
             })
             .collect()
-    }
-
-    /// JAM options: the word (the site of the distinguished token of each
-    /// layer), or None. A list of ints: PyO3 would make a `Vec<u8>` bytes.
-    #[getter]
-    fn word(&self) -> Option<Vec<u32>> {
-        self.jam_word()
-            .map(|w| w.into_iter().map(u32::from).collect())
-    }
-    /// JAM options: the class of the word (`PP`, `Pp`, `pP`, `Ap`).
-    #[getter]
-    fn word_class(&self) -> Option<String> {
-        self.jam_word().map(|w| word_class(&w).to_string())
-    }
-    /// JAM options: the minimal period of the word, if periodic.
-    #[getter]
-    fn word_period(&self) -> Option<usize> {
-        self.jam_word().and_then(|w| word_period(&w))
     }
 
     /// The structure in a format (`cif`, `poscar`, `xyz`), as a `slab` (the
